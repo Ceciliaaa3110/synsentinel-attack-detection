@@ -291,7 +291,7 @@ Il progetto adotta diversi pattern software al fine di garantire separazione del
 
 ### Requisiti
 
-Docker Desktop installato
+Docker Desktop installato, Postman installato.
 
 ### Avvio
 
