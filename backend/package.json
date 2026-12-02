@@ -10,7 +10,8 @@
     "simulate": "ts-node src/client/trafficSimulator.ts",
     "test": "jest",
     "seed": "ts-node src/seed/seedUsers.ts",
-    "keys": "ts-node src/scripts/generateKeys.ts"
+    "keys": "ts-node src/scripts/generateKeys.ts",
+    "create-admin": "ts-node src/scripts/createAdmin.ts"
   },
   "keywords": [],
   "author": "",

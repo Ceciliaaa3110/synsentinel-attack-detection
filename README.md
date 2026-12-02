@@ -226,14 +226,15 @@ backend/src/
 │   └── middleware/         auth, role, validation, notFound, error
 ├── modules/
 │   ├── auth/               Role, User, UserRepository, PasswordHasher, credentialsPolicy,
-│   │                       AuthService (login), UserService (gestione utenti), controller, routes
+│   │                       AuthService (login), UserService (utenti USER),
+│   │                       AdminAccountService (amministratori, solo da script), controller, routes
 │   ├── detection/
 │   │   ├── classifiers/    Classifier (interfaccia), RuleBasedClassifier
 │   │   ├── policy/         DecisionPolicy: classificazione -> decisione
 │   │   ├── store/          IpStateStore: stato degli IP in memoria
 │   │   └── ...             modelli, repository, DetectionService, MonitoringService, controller, routes
 │   └── admin/              solo controller e routes: espone MonitoringService e UserService ai soli ADMIN
-├── scripts/                generateKeys.ts: genera la coppia di chiavi RSA (npm run keys)
+├── scripts/                generateKeys.ts (npm run keys), createAdmin.ts (npm run create-admin)
 ├── container.ts            composition root: crea gli oggetti e collega le dipendenze
 ├── app.ts                  crea l'app Express e monta i router
 └── server.ts               legge la configurazione e avvia il server
@@ -265,10 +266,25 @@ Il middleware accetta esplicitamente solo l'algoritmo `RS256`: un token firmato 
 Se un requisito non è rispettato, la risposta `400` elenca tutti i problemi nel campo `details`, così l'amministratore corregge tutto in una volta. Le password sono salvate solo come hash bcrypt e non compaiono mai nelle risposte.
 
 **Ruoli**
-- `ADMIN`: consulta e gestisce il sistema; può inviare traffico per prova;
+- `ADMIN`: consulta e gestisce il sistema, crea gli utenti USER; può inviare traffico per prova;
 - `USER`: client che invia campioni di traffico (ad esempio il proxy); non accede alle rotte `/api/admin`.
 
-Gli utenti creati tramite API hanno sempre ruolo `USER`: l'unico amministratore nasce dal seed, con credenziali configurabili.
+Gli utenti creati tramite API hanno sempre ruolo `USER`.
+
+**Creazione degli amministratori**
+
+Gli amministratori **non si creano tramite API**, ma solo con script eseguiti sul server:
+- il primo nasce dal seed (`npm run seed`), con `ADMIN_USERNAME` e `ADMIN_PASSWORD` del file `.env`;
+- i successivi si creano con `npm run create-admin`.
+
+```bash
+read -s NEW_ADMIN_PASSWORD && export NEW_ADMIN_PASSWORD   # la password non viene mostrata né salvata nella cronologia
+docker compose exec -e NEW_ADMIN_PASSWORD backend npm run create-admin -- tecnico2
+```
+
+Entrambi usano `AdminAccountService`, che applica gli stessi requisiti delle altre password e rifiuta gli username già in uso. Il servizio non è collegato a nessuna rotta.
+
+La scelta segue l'approccio di strumenti diffusi come Django, il cui comando `createsuperuser` si lancia sul server: per creare un amministratore serve l'accesso al server, non basta un token. Così chi riuscisse a rubare il token di un amministratore non potrebbe crearsi altri account amministrativi e restare nel sistema dopo il cambio della password. In un'organizzazione con molti tecnici si potrebbe aggiungere una gestione degli amministratori via API, ma solo con ulteriori protezioni (registro delle operazioni, autenticazione a due fattori, un ruolo superiore): per lo scenario del progetto, con uno o due tecnici, sarebbe sproporzionato.
 
 ## Regole di classificazione e decisione
 
@@ -527,6 +543,8 @@ Il file `seedUsers.ts` (comando `npm run seed`) inizializza il database `databas
 
 Il file `trafficSimulator.ts` (comando `npm run simulate`) genera il traffico di rete simulato: si autentica come utente USER e invia i campioni con il proprio token.
 
+Il file `createAdmin.ts` (comando `npm run create-admin -- <username>`, password in `NEW_ADMIN_PASSWORD`) crea un ulteriore amministratore; va eseguito sul server, ad esempio con `docker compose exec`.
+
 Il file `generateKeys.ts` (comando `npm run keys`) genera la coppia di chiavi RSA; non sovrascrive chiavi esistenti, salvo con `npm run keys -- --force`, che invalida i token già emessi.
 
 Il file `Project_collection.json` contiene la Collection Postman di richieste HTTP già configurate, per testare automaticamente le API del progetto.
@@ -572,6 +590,7 @@ I campioni di riferimento sono raccolti in `tests/scenario.ts` e riproducono lo 
 - **AuthService**: token firmato RS256 con id, username e ruolo; token non verificabile con una chiave pubblica diversa; `401` per password errata o utente inesistente; `400` per campi mancanti.
 - **authMiddleware**: token RS256 valido accettato e salvato in `req.user`; token mancante, firmato con un'altra chiave privata o firmato HS256 rifiutati con `401`.
 - **credentialsPolicy**: password e username validi accettati; password corte, senza numeri, senza lettere, con spazi o assenti rifiutate, con tutti i problemi segnalati insieme.
+- **AdminAccountService**: amministratore creato con ruolo ADMIN e salvato solo come hash; stessi requisiti sulle password (`400`); `409` per username già in uso.
 - **UserService**: utente creato con ruolo USER, salvato solo come hash e restituito senza password; `400` con l'elenco dei requisiti mancanti; `409` per username già in uso.
 
 ### Test API
