@@ -1,7 +1,7 @@
 {
 	"info": {
 		"_postman_id": "0ebc03a0-e8ba-4f08-87e7-d3d6e6f03a86",
-		"name": "Project_PA",
+		"name": "SynSentinel",
 		"description": "Richieste per tutte le rotte del sistema. Eseguire prima le richieste di login: salvano i token nell'environment (token = admin, userToken = proxy).",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 	},

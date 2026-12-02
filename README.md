@@ -1,4 +1,6 @@
-# Sistema multi-utente per il rilevamento di attacchi di rete basato su architettura client-server
+# SynSentinel – API REST per il rilevamento di attacchi di rete (DoS e brute force)
+
+Sistema multi-utente per il rilevamento di attacchi di rete basato su architettura client-server.
 
 Il sistema sviluppato si inserisce in un contesto applicativo in cui è necessario monitorare il traffico di rete per individuare possibili attività sospette.
 Nell'infrastruttura ipotizzata, più client o utenti possono generare traffico verso un backend centrale, mentre un sistema di analisi si occupa di elaborare i flussi ricevuti e segnalare eventuali comportamenti anomali.
@@ -484,8 +486,8 @@ Docker Desktop, Node.js (per generare le chiavi e avviare il simulatore dal prop
 Il progetto si avvia tramite **Docker Compose**, effettuando la procedura seguente:
 1. clonare il repository ed entrare nella cartella del backend
 ```bash
-git clone https://github.com/Ceciliaaa3110/Project_PA.git
-cd Project_PA/backend
+git clone https://github.com/Ceciliaaa3110/synsentinel-attack-detection.git
+cd synsentinel-attack-detection/backend
 ```
 2. installare le dipendenze sul proprio computer (servono per generare le chiavi e per il simulatore)
 ```bash
@@ -512,7 +514,7 @@ docker compose exec backend npm run seed
 ```bash
 npm run simulate
 ```
-8. aprire **Postman**, importare la collection `Project_collection.json` e l'environment `Project_PA.postman_environment.json`, ed eseguire per prime le due richieste di login, che salvano i token.
+8. aprire **Postman**, importare la collection `SynSentinel.postman_collection.json` e l'environment `SynSentinel.postman_environment.json`, ed eseguire per prime le due richieste di login, che salvano i token.
 
 ## Configurazione
 
@@ -547,9 +549,9 @@ Il file `createAdmin.ts` (comando `npm run create-admin -- <username>`) crea un 
 
 Il file `generateKeys.ts` (comando `npm run keys`) genera la coppia di chiavi RSA; non sovrascrive chiavi esistenti, salvo con `npm run keys -- --force`, che invalida i token già emessi.
 
-Il file `Project_collection.json` contiene la Collection Postman di richieste HTTP già configurate, per testare automaticamente le API del progetto.
+Il file `SynSentinel.postman_collection.json` contiene la Collection Postman di richieste HTTP già configurate, per testare automaticamente le API del progetto.
 
-Il file `Project_PA.postman_environment.json` contiene le variabili utilizzate dalla collection, ovvero l'indirizzo del server (`baseURL`, di default `http://localhost:3000`), il token dell'amministratore (`token`) e quello del proxy (`userToken`), salvati automaticamente dalle richieste di login. La definizione di questo Environment permette di modificare i valori in esso contenuti senza dover riaggiornare manualmente tutte le richieste contenute nella Collection.
+Il file `SynSentinel.postman_environment.json` contiene le variabili utilizzate dalla collection, ovvero l'indirizzo del server (`baseURL`, di default `http://localhost:3000`), il token dell'amministratore (`token`) e quello del proxy (`userToken`), salvati automaticamente dalle richieste di login. La definizione di questo Environment permette di modificare i valori in esso contenuti senza dover riaggiornare manualmente tutte le richieste contenute nella Collection.
 
 
 ## Test
@@ -595,7 +597,7 @@ I campioni di riferimento sono raccolti in `tests/scenario.ts` e riproducono lo 
 
 ### Test API
 
-Le API si testano con **Postman**, usando la collection `Project_collection.json` e l'environment `Project_PA.postman_environment.json`. Ogni richiesta contiene un test automatico sul codice di stato atteso, quindi l'intera collection si può eseguire con il Collection Runner.
+Le API si testano con **Postman**, usando la collection `SynSentinel.postman_collection.json` e l'environment `SynSentinel.postman_environment.json`. Ogni richiesta contiene un test automatico sul codice di stato atteso, quindi l'intera collection si può eseguire con il Collection Runner.
 
 | Cartella | Contenuto |
 |---|---|
@@ -607,7 +609,7 @@ Le API si testano con **Postman**, usando la collection `Project_collection.json
 
 ## Autore
 
-Cecilia Lisci
+Cecilia Lisci – progetto realizzato per l'insegnamento di Programmazione Avanzata, Laurea Magistrale in Ingegneria Informatica e dell'Automazione, Università Politecnica delle Marche (A.A. 2025/2026), ed estesa successivamente.
 
 ## License
 
