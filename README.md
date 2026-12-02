@@ -262,6 +262,74 @@ Regole seguite:
 - **le dipendenze vengono passate nel costruttore** e create in un unico punto (`container.ts`);
 - **gli errori previsti** (dati mancanti, credenziali errate, ...) sono `AppError` con il proprio codice HTTP; tutti gli altri diventano `500` con un messaggio generico.
 
+## Esempio di funzionamento
+
+L'esempio segue una richiesta lungo tutti i livelli dell'architettura. Le risposte riportate sono quelle prodotte dal codice attuale.
+
+**1. Un host invia traffico sospetto**
+
+```bash
+curl -X POST http://localhost:3000/api/detection \
+  -H "Content-Type: application/json" \
+  -d '{"sourceIp":"192.168.1.25","packets":1200,"bytes":64000,"synPacketsCount":850}'
+```
+
+```json
+{"cached":false,"classification":"DoS","decision":"TEMP_BLOCK"}
+```
+
+Percorso della richiesta:
+1. `validationMiddleware` verifica che siano presenti tutti i campi;
+2. `DetectionController` costruisce il campione di traffico e lo passa a `DetectionService`;
+3. `DetectionService` controlla in `IpStateStore` che l'IP non sia già bloccato e ne incrementa il contatore;
+4. il `Classifier` ricevuto dal container (`RuleBasedClassifier`) classifica il traffico come `DoS`;
+5. `DecisionPolicy` associa a `DoS` la decisione `TEMP_BLOCK`;
+6. `TrafficAnalysisRepository` salva l'analisi; `IpStateStore` blocca l'IP per 5 minuti e `BlockedIpRepository` lo registra nello storico.
+
+**2. Lo stesso host riprova entro 5 minuti**
+
+```json
+{"cached":true,"classification":"BLOCKED","decision":"TEMP_BLOCK"}
+```
+
+`DetectionService` trova l'IP bloccato in `IpStateStore` e risponde subito: nessuna nuova classificazione e nessun nuovo record nel database.
+
+**3. L'amministratore consulta lo stato degli IP**
+
+```bash
+curl http://localhost:3000/api/admin/statistics -H "Authorization: Bearer <token admin>"
+```
+
+```json
+[{"sourceIp":"192.168.1.25","requestCount":1,"blockedUntil":"<data e ora di fine blocco>"}]
+```
+
+`AdminController` non legge direttamente lo store: chiama `MonitoringService.getIpStatistics()`. Il contatore vale 1 perché la seconda richiesta, respinta dalla cache, non viene conteggiata.
+
+**4. Cambiare algoritmo di classificazione (Strategy + Dependency Injection)**
+
+Per usare un altro algoritmo basta scrivere una nuova classe che implementi `Classifier`, ad esempio:
+
+```ts
+export class ThresholdClassifier implements Classifier {
+  constructor(private readonly maxPackets: number, private readonly maxSyn: number) {}
+
+  classify(sample: TrafficSample): TrafficType {
+    if (sample.packets > this.maxPackets) return TrafficType.DOS;
+    if (sample.synPacketsCount > this.maxSyn) return TrafficType.BRUTE_FORCE;
+    return TrafficType.BENIGN;
+  }
+}
+```
+
+e cambiare una sola riga in `container.ts`:
+
+```ts
+new ThresholdClassifier(1000, 100), // al posto di new RuleBasedClassifier()
+```
+
+`DetectionService`, i controller e le rotte restano invariati.
+
 ## Design Pattern utilizzati
 
 Il progetto adotta diversi pattern software al fine di garantire separazione delle responsabilità, facilità di manutenzione ed estendibilità del codice:
