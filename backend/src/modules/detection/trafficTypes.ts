@@ -7,27 +7,30 @@ export enum TrafficType {
   BENIGN = "BENIGN",
   DOS = "DoS",
   BRUTE_FORCE = "BRUTE_FORCE",
-  BLOCKED = "BLOCKED",
 }
 
 // possibili decisioni applicate al traffico
 export enum TrafficDecision {
   ALLOW = "ALLOW",
-  TEMP_BLOCK = "TEMP_BLOCK",
   ALERT = "ALERT",
+  TEMP_BLOCK = "TEMP_BLOCK",
 }
 
-// dati di traffico inviati dal client (già validati dal validationMiddleware)
+/**
+ * Campione di traffico inviato dal client: riassume il traffico di un IP sorgente
+ * in un breve intervallo di osservazione (già validato dal validationMiddleware).
+ */
 export interface TrafficSample {
   sourceIp: string;
-  packets: number;
-  bytes: number;
-  synPacketsCount: number;
+  packets: number;          // pacchetti totali nell'intervallo
+  bytes: number;            // byte totali nell'intervallo
+  synPacketsCount: number;  // pacchetti TCP con flag SYN, cioè nuove connessioni richieste
 }
 
-// risposta restituita al client dopo l'analisi
+// risposta restituita al client
 export interface DetectionResult {
-  cached: boolean;
-  classification: TrafficType;
+  cached: boolean;                // true se l'IP era già bloccato e il campione non è stato analizzato
+  classification: TrafficType;    // per un IP già bloccato: la classificazione che ha causato il blocco
   decision: TrafficDecision;
+  blockedUntil?: Date;            // presente solo se l'IP risulta bloccato
 }

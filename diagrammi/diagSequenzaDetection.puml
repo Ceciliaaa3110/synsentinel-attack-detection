@@ -18,26 +18,31 @@ database "SQLite" as DB
 Client -> Route : POST /api/detection\nsourceIp, packets, bytes, synPacketsCount
 Route -> Validation : valida campi richiesta
 
-alt Campi mancanti
-    Validation --> Client : 400 Campi mancanti
+alt Campi mancanti o non validi
+    Validation --> Client : 400 Campi mancanti o Valori non validi
 else Campi presenti
     Validation -> Controller : next()
     Controller -> Service : analyze(data)
 
-    Service -> Cache : isBlocked(sourceIp)
+    Service -> Cache : getActiveBlock(sourceIp, now)
 
     alt IP già bloccato in cache
-        Cache --> Service : true
-        Service --> Controller : BLOCKED + TEMP_BLOCK
+        Cache --> Service : blocco attivo (scadenza, motivo)
+        Service --> Controller : motivo del blocco + TEMP_BLOCK + blockedUntil
         Controller --> Client : 200 OK + response
     else IP non bloccato
-        Cache --> Service : false
+        Cache --> Service : nessun blocco
         Service -> Cache : incrementRequestCount(sourceIp)
 
         Service -> Classifier : classify(data)
         Classifier --> Service : classification
 
-        Service -> Decision : decide(classification)
+        opt classification = BRUTE_FORCE
+            Service -> Cache : recordBruteForceEpisode(sourceIp, now, window)
+            Cache --> Service : episodi recenti
+        end
+
+        Service -> Decision : decide(classification, episodi recenti)
         Decision --> Service : decision
 
         Service -> AnalysisRepo : save(data, classification, decision)
@@ -45,7 +50,7 @@ else Campi presenti
         DB --> AnalysisRepo : OK
 
         alt decision == TEMP_BLOCK
-            Service -> Cache : blockTemporarily(sourceIp, minutes)
+            Service -> Cache : block(sourceIp, classification, now, minutes)
             Service -> BlockedRepo : save(sourceIp, reason)
             BlockedRepo -> DB : INSERT BlockedIps
             DB --> BlockedRepo : OK

@@ -46,12 +46,17 @@ function getValue(row: any, columName: string): any {
 
 function createTrafficRequest(row: any, index: number, filepath: string) {
     
-    return {
+    const request = {
         sourceIp: generateIp(index),
-        packets: convertToNumber(getValue(row, "Flow Packets/s")),
-        bytes: convertToNumber(getValue(row, "Flow Bytes/s")),
-        synPacketsCount: convertToNumber(getValue(row, "SYN Flag Count")),
+        // valori arrotondati a interi: la validazione accetta solo conteggi interi non negativi
+        packets: Math.round(convertToNumber(getValue(row, "Flow Packets/s"))),
+        bytes: Math.round(convertToNumber(getValue(row, "Flow Bytes/s"))),
+        synPacketsCount: Math.round(convertToNumber(getValue(row, "SYN Flag Count"))),
     };
+    // i pacchetti SYN sono un sottoinsieme dei pacchetti totali: con i flussi a bassa frequenza
+    // l'arrotondamento può rendere packets più piccolo di synPacketsCount, quindi si corregge
+    request.synPacketsCount = Math.min(request.synPacketsCount, request.packets);
+    return request;
 }
 
 function readTrafficFile(filePath: string): Promise<any[]> {

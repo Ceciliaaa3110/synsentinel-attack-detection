@@ -10,6 +10,7 @@ export class TrafficAnalysisRepository {
       sourceIp: sample.sourceIp,
       packets: sample.packets,
       bytes: sample.bytes,
+      synPacketsCount: sample.synPacketsCount,
       classification,
       decision,
     });

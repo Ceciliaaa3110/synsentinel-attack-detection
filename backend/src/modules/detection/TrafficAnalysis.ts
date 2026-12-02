@@ -8,6 +8,7 @@ const TrafficAnalysis = sequelize.define("TrafficAnalysis", {
   sourceIp: { type: DataTypes.STRING, allowNull: false },
   packets: { type: DataTypes.INTEGER, allowNull: false },
   bytes: { type: DataTypes.INTEGER, allowNull: false },
+  synPacketsCount: { type: DataTypes.INTEGER, allowNull: false },
   classification: { type: DataTypes.STRING, allowNull: false },
   decision: { type: DataTypes.STRING, allowNull: false },
 });

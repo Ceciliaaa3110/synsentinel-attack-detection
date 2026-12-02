@@ -33,12 +33,19 @@ export function createContainer(config: AppConfig) {
   // modulo detection
   const ipStateStore = new IpStateStore(); // un'unica istanza condivisa da detection e monitoraggio
   const analysisRepository = new TrafficAnalysisRepository();
+  const d = config.detection;
   const detectionService = new DetectionService(
-    new RuleBasedClassifier(), // <- strategia di classificazione in uso
-    new DecisionPolicy(),
+    new RuleBasedClassifier({ // <- strategia di classificazione in uso
+      synFloodMinSyn: d.synFloodMinSyn,
+      synFloodMinRatio: d.synFloodMinRatio,
+      volumetricMinPackets: d.volumetricMinPackets,
+      bruteForceMinConnections: d.bruteForceMinConnections,
+    }),
+    new DecisionPolicy(d.bruteForceBlockAfter),
     ipStateStore,
     analysisRepository,
-    new BlockedIpRepository()
+    new BlockedIpRepository(),
+    { blockMinutes: d.blockMinutes, bruteForceWindowMinutes: d.bruteForceWindowMinutes }
   );
   const monitoringService = new MonitoringService(ipStateStore, analysisRepository);
 

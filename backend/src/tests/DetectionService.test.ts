@@ -1,63 +1,85 @@
 import { DetectionService } from "../modules/detection/DetectionService";
 import { DecisionPolicy } from "../modules/detection/policy/DecisionPolicy";
 import { IpStateStore } from "../modules/detection/store/IpStateStore";
-import { Classifier } from "../modules/detection/classifiers/Classifier";
-import { TrafficDecision, TrafficSample, TrafficType } from "../modules/detection/trafficTypes";
+import { RuleBasedClassifier } from "../modules/detection/classifiers/RuleBasedClassifier";
+import { TrafficDecision, TrafficType } from "../modules/detection/trafficTypes";
+import { DEFAULT_THRESHOLDS, LOGIN_ATTEMPTS, NORMAL_CUSTOMER, SYN_FLOOD } from "./scenario";
 
 /**
- * Grazie alla dependency injection il servizio si testa senza database:
- * classificatore e repository vengono sostituiti da versioni finte.
+ * Test dello scenario completo, senza database: i repository sono finti e l'orologio è controllato dal test.
+ * È possibile grazie alla dependency injection.
  */
-describe("DetectionService", () => {
-  const sample: TrafficSample = { sourceIp: "10.0.0.1", packets: 10, bytes: 500, synPacketsCount: 0 };
-
+describe("DetectionService – scenario del calzaturificio", () => {
+  let now: Date;
   let analysisRepository: { save: jest.Mock; findAll: jest.Mock };
   let blockedIpRepository: { save: jest.Mock; findAll: jest.Mock };
   let store: IpStateStore;
+  let service: DetectionService;
 
-  // crea il servizio con un classificatore finto che restituisce sempre il tipo indicato
-  function createService(type: TrafficType) {
-    const classifier: Classifier = { classify: jest.fn().mockReturnValue(type) };
-    return new DetectionService(
-      classifier,
-      new DecisionPolicy(),
-      store,
-      analysisRepository as any,
-      blockedIpRepository as any
-    );
-  }
+  const advanceMinutes = (m: number) => { now = new Date(now.getTime() + m * 60_000); };
 
   beforeEach(() => {
+    now = new Date("2026-11-27T09:00:00Z"); // venerdì del Black Friday
     analysisRepository = { save: jest.fn(), findAll: jest.fn() };
     blockedIpRepository = { save: jest.fn(), findAll: jest.fn() };
     store = new IpStateStore();
+    service = new DetectionService(
+      new RuleBasedClassifier(DEFAULT_THRESHOLDS),
+      new DecisionPolicy(5),
+      store,
+      analysisRepository as any,
+      blockedIpRepository as any,
+      { blockMinutes: 5, bruteForceWindowMinutes: 10 },
+      () => now
+    );
   });
 
-  test("traffico benigno: ALLOW, analisi salvata, nessun blocco", async () => {
-    const result = await createService(TrafficType.BENIGN).analyze(sample);
+  test("un cliente normale compra senza ostacoli", async () => {
+    const result = await service.analyze(NORMAL_CUSTOMER);
 
     expect(result).toEqual({ cached: false, classification: TrafficType.BENIGN, decision: TrafficDecision.ALLOW });
-    expect(analysisRepository.save).toHaveBeenCalledTimes(1);
     expect(blockedIpRepository.save).not.toHaveBeenCalled();
-    expect(store.isBlocked(sample.sourceIp)).toBe(false);
   });
 
-  test("DoS: blocco temporaneo dell'IP e salvataggio nello storico", async () => {
-    const result = await createService(TrafficType.DOS).analyze(sample);
+  test("SYN flood: l'IP viene bloccato per 5 minuti, poi torna libero", async () => {
+    const first = await service.analyze(SYN_FLOOD);
+    expect(first.decision).toBe(TrafficDecision.TEMP_BLOCK);
+    expect(blockedIpRepository.save).toHaveBeenCalledWith(SYN_FLOOD.sourceIp, TrafficType.DOS);
 
-    expect(result.decision).toBe(TrafficDecision.TEMP_BLOCK);
-    expect(store.isBlocked(sample.sourceIp)).toBe(true);
-    expect(blockedIpRepository.save).toHaveBeenCalledWith(sample.sourceIp, TrafficType.DOS);
-  });
-
-  test("IP già bloccato: risposta dalla cache senza nuova analisi", async () => {
-    const service = createService(TrafficType.DOS);
-    await service.analyze(sample);
+    // ritenta dopo 2 minuti: risposta dalla cache, nessuna nuova analisi salvata
+    advanceMinutes(2);
     analysisRepository.save.mockClear();
-
-    const result = await service.analyze(sample);
-
-    expect(result).toEqual({ cached: true, classification: TrafficType.BLOCKED, decision: TrafficDecision.TEMP_BLOCK });
+    const retry = await service.analyze(SYN_FLOOD);
+    expect(retry).toMatchObject({ cached: true, classification: TrafficType.DOS, decision: TrafficDecision.TEMP_BLOCK });
     expect(analysisRepository.save).not.toHaveBeenCalled();
+
+    // dopo la scadenza del blocco il traffico viene di nuovo analizzato
+    advanceMinutes(4);
+    const afterExpiry = await service.analyze({ ...NORMAL_CUSTOMER, sourceIp: SYN_FLOOD.sourceIp });
+    expect(afterExpiry).toEqual({ cached: false, classification: TrafficType.BENIGN, decision: TrafficDecision.ALLOW });
+  });
+
+  test("tentativi di accesso ripetuti: avvisi, poi blocco al quinto episodio in 10 minuti", async () => {
+    const decisions: TrafficDecision[] = [];
+    for (let i = 0; i < 5; i++) {
+      decisions.push((await service.analyze(LOGIN_ATTEMPTS)).decision);
+      advanceMinutes(1);
+    }
+
+    expect(decisions).toEqual([
+      TrafficDecision.ALERT,
+      TrafficDecision.ALERT,
+      TrafficDecision.ALERT,
+      TrafficDecision.ALERT,
+      TrafficDecision.TEMP_BLOCK,
+    ]);
+    expect(blockedIpRepository.save).toHaveBeenCalledWith(LOGIN_ATTEMPTS.sourceIp, TrafficType.BRUTE_FORCE);
+  });
+
+  test("episodi di brute force distanti nel tempo restano semplici avvisi", async () => {
+    for (let i = 0; i < 5; i++) {
+      expect((await service.analyze(LOGIN_ATTEMPTS)).decision).toBe(TrafficDecision.ALERT);
+      advanceMinutes(15); // ogni episodio esce dalla finestra prima del successivo
+    }
   });
 });

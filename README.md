@@ -262,51 +262,98 @@ Regole seguite:
 - **le dipendenze vengono passate nel costruttore** e create in un unico punto (`container.ts`);
 - **gli errori previsti** (dati mancanti, credenziali errate, ...) sono `AppError` con il proprio codice HTTP; tutti gli altri diventano `500` con un messaggio generico.
 
+## Regole di classificazione e decisione
+
+Ogni richiesta a `/api/detection` è un **campione**: riassume il traffico di un IP sorgente in un breve intervallo di osservazione (pacchetti totali, byte totali, pacchetti SYN cioè nuove connessioni richieste).
+
+**Classificazione** (`RuleBasedClassifier`, valuta il singolo campione):
+
+| Ordine | Condizione | Classificazione | Significato |
+|---|---|---|---|
+| 1 | almeno 200 SYN **e** SYN ≥ 80% dei pacchetti | `DoS` | SYN flood: connessioni aperte e mai completate |
+| 2 | almeno 10.000 pacchetti | `DoS` | DoS volumetrico |
+| 3 | almeno 20 SYN | `BRUTE_FORCE` | molte connessioni brevi e complete, come tentativi di login ripetuti |
+| 4 | nessuna delle precedenti | `BENIGN` | traffico normale |
+
+**Decisione** (`DecisionPolicy`, tiene conto della storia recente dell'IP):
+
+| Classificazione | Decisione |
+|---|---|
+| `BENIGN` | `ALLOW` |
+| `DoS` | `TEMP_BLOCK` immediato per 5 minuti |
+| `BRUTE_FORCE` | `ALERT`; diventa `TEMP_BLOCK` al 5° episodio dello stesso IP in 10 minuti |
+
+Durante il blocco le richieste dell'IP non vengono rianalizzate: la risposta arriva dallo stato in memoria e riporta il motivo e la scadenza del blocco.
+
+Tutte le soglie sono configurabili con variabili d'ambiente (vedi [Configurazione](#configurazione)). Sono **soglie didattiche**, scelte per rendere riconoscibili gli scenari d'uso, non calibrate su traffico reale.
+
 ## Esempio di funzionamento
 
-L'esempio segue una richiesta lungo tutti i livelli dell'architettura. Le risposte riportate sono quelle prodotte dal codice attuale.
+L'esempio segue una sequenza di richieste lungo i livelli dell'architettura. Le risposte riportate sono quelle prodotte dal codice con le soglie di default.
 
-**1. Un host invia traffico sospetto**
+**1. Un cliente sfoglia il catalogo**
 
 ```bash
 curl -X POST http://localhost:3000/api/detection \
   -H "Content-Type: application/json" \
-  -d '{"sourceIp":"192.168.1.25","packets":1200,"bytes":64000,"synPacketsCount":850}'
+  -d '{"sourceIp":"93.40.12.7","packets":60,"bytes":45000,"synPacketsCount":6}'
 ```
 
 ```json
-{"cached":false,"classification":"DoS","decision":"TEMP_BLOCK"}
+{"cached":false,"classification":"BENIGN","decision":"ALLOW"}
+```
+
+**2. Un host lancia un SYN flood**
+
+Richiesta: `{"sourceIp":"185.220.101.4","packets":5000,"bytes":300000,"synPacketsCount":4900}`
+
+```json
+{"cached":false,"classification":"DoS","decision":"TEMP_BLOCK","blockedUntil":"2026-11-27T09:05:00.000Z"}
 ```
 
 Percorso della richiesta:
-1. `validationMiddleware` verifica che siano presenti tutti i campi;
-2. `DetectionController` costruisce il campione di traffico e lo passa a `DetectionService`;
+1. `validationMiddleware` verifica che i campi ci siano e siano valori coerenti (IP valido, interi non negativi, SYN non superiori ai pacchetti);
+2. `DetectionController` costruisce il campione e lo passa a `DetectionService`;
 3. `DetectionService` controlla in `IpStateStore` che l'IP non sia già bloccato e ne incrementa il contatore;
-4. il `Classifier` ricevuto dal container (`RuleBasedClassifier`) classifica il traffico come `DoS`;
+4. il `Classifier` ricevuto dal container (`RuleBasedClassifier`) classifica il campione come `DoS`;
 5. `DecisionPolicy` associa a `DoS` la decisione `TEMP_BLOCK`;
 6. `TrafficAnalysisRepository` salva l'analisi; `IpStateStore` blocca l'IP per 5 minuti e `BlockedIpRepository` lo registra nello storico.
 
-**2. Lo stesso host riprova entro 5 minuti**
+**3. Lo stesso host riprova due minuti dopo**
 
 ```json
-{"cached":true,"classification":"BLOCKED","decision":"TEMP_BLOCK"}
+{"cached":true,"classification":"DoS","decision":"TEMP_BLOCK","blockedUntil":"2026-11-27T09:05:00.000Z"}
 ```
 
-`DetectionService` trova l'IP bloccato in `IpStateStore` e risponde subito: nessuna nuova classificazione e nessun nuovo record nel database.
+`DetectionService` trova il blocco in `IpStateStore` e risponde subito, indicando il motivo: nessuna nuova classificazione e nessun nuovo record nel database.
 
-**3. L'amministratore consulta lo stato degli IP**
+**4. Un altro host tenta accessi ripetuti**
+
+Richiesta: `{"sourceIp":"45.155.205.9","packets":400,"bytes":48000,"synPacketsCount":40}`
+
+```json
+{"cached":false,"classification":"BRUTE_FORCE","decision":"ALERT"}
+```
+
+Il primo episodio genera solo un avviso; se lo stesso IP arriva a 5 episodi in 10 minuti, il quinto riceve `TEMP_BLOCK`.
+
+**5. L'amministratore consulta lo stato degli IP**
 
 ```bash
 curl http://localhost:3000/api/admin/statistics -H "Authorization: Bearer <token admin>"
 ```
 
 ```json
-[{"sourceIp":"192.168.1.25","requestCount":1,"blockedUntil":"<data e ora di fine blocco>"}]
+[
+  {"sourceIp":"93.40.12.7","requestCount":1,"recentBruteForceEpisodes":0,"blocked":false},
+  {"sourceIp":"185.220.101.4","requestCount":1,"recentBruteForceEpisodes":0,"blocked":true,"blockedUntil":"2026-11-27T09:05:00.000Z","blockReason":"DoS"},
+  {"sourceIp":"45.155.205.9","requestCount":1,"recentBruteForceEpisodes":1,"blocked":false}
+]
 ```
 
-`AdminController` non legge direttamente lo store: chiama `MonitoringService.getIpStatistics()`. Il contatore vale 1 perché la seconda richiesta, respinta dalla cache, non viene conteggiata.
+`AdminController` non legge direttamente lo store: chiama `MonitoringService.getIpStatistics()`. Il contatore dell'host bloccato vale 1 perché la richiesta respinta dalla cache non viene conteggiata.
 
-**4. Cambiare algoritmo di classificazione (Strategy + Dependency Injection)**
+**6. Cambiare algoritmo di classificazione (Strategy + Dependency Injection)**
 
 Per usare un altro algoritmo basta scrivere una nuova classe che implementi `Classifier`, ad esempio:
 
@@ -325,7 +372,7 @@ export class ThresholdClassifier implements Classifier {
 e cambiare una sola riga in `container.ts`:
 
 ```ts
-new ThresholdClassifier(1000, 100), // al posto di new RuleBasedClassifier()
+new ThresholdClassifier(1000, 100), // al posto di new RuleBasedClassifier({ ... })
 ```
 
 `DetectionService`, i controller e le rotte restano invariati.
@@ -453,6 +500,15 @@ Le variabili d'ambiente sono lette e validate in `src/config/env.ts`. Il file `.
 | `PORT` | no | `3000` | porta del server |
 | `DB_STORAGE` | no | `database.sqlite` | percorso del database SQLite |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | no | `admin`, `admin123` | credenziali dell'amministratore creato da `npm run seed` |
+| `DOS_SYN_MIN` | no | `200` | SYN minimi in un campione per un SYN flood |
+| `DOS_SYN_RATIO` | no | `0.8` | quota minima di SYN sui pacchetti per un SYN flood |
+| `DOS_PACKETS_MIN` | no | `10000` | pacchetti oltre i quali il campione è un DoS volumetrico |
+| `BRUTE_FORCE_CONNECTIONS_MIN` | no | `20` | SYN minimi in un campione per un episodio di brute force |
+| `BRUTE_FORCE_WINDOW_MINUTES` | no | `10` | finestra in cui si contano gli episodi di brute force |
+| `BRUTE_FORCE_BLOCK_AFTER` | no | `5` | episodi nella finestra dopo i quali l'avviso diventa blocco |
+| `BLOCK_MINUTES` | no | `5` | durata del blocco temporaneo |
+
+Se si aggiorna un'installazione precedente, eliminare il vecchio `database.sqlite`: la tabella delle analisi ora contiene anche `synPacketsCount` e `sequelize.sync()` non modifica le tabelle già esistenti.
 
 Il file `docker-compose.yml` definisce i servizi Docker necessari all'esecuzione del progetto e ne automatizza l'avvio
 
@@ -488,9 +544,16 @@ I test si eseguono dalla cartella `backend` con `npm test`.
 - **errorMiddleware**
   I test garantiscono che un `AppError` venga tradotto nel proprio codice HTTP (ad esempio `401`) e che un errore imprevisto produca un `500` con messaggio generico.
 
-**Servizi** (con dipendenze finte, senza database)
+I test di validazione verificano anche il rifiuto (`400 Valori non validi`) di IP non validi, valori negativi o non interi, numeri passati come stringhe e SYN superiori ai pacchetti.
 
-- **DetectionService**: traffico benigno consentito, DoS bloccato temporaneamente e salvato nello storico, IP già bloccato servito dalla cache senza nuova analisi.
+**Logica di detection** (con dipendenze finte e orologio controllato dal test, senza database)
+
+I campioni di riferimento sono raccolti in `tests/scenario.ts` e riproducono lo scenario d'uso del README.
+
+- **RuleBasedClassifier**: cliente normale e download voluminoso `BENIGN`, SYN flood e traffico volumetrico `DoS`, accessi ripetuti `BRUTE_FORCE`, molti SYN con quota bassa non scambiati per SYN flood.
+- **DecisionPolicy**: brute force `ALERT` sotto la soglia di episodi e `TEMP_BLOCK` alla soglia.
+- **IpStateStore**: episodi contati solo dentro la finestra temporale; blocco attivo fino alla scadenza, con il suo motivo.
+- **DetectionService**: cliente normale consentito; SYN flood bloccato, servito dalla cache durante il blocco e di nuovo analizzato dopo la scadenza; brute force con quattro avvisi e blocco al quinto episodio; episodi distanti nel tempo che restano avvisi.
 - **AuthService**: token JWT con id, username e ruolo per credenziali corrette; `401` per password errata o utente inesistente; `400` per campi mancanti.
 
 ### Test API
