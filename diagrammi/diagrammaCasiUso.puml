@@ -1,10 +1,12 @@
 @startuml diagrammaCasiUso
 left to right direction
 
-actor "Traffic Simulator" as Client
+actor "Client (USER)\nproxy / simulatore" as Client
 actor "Amministratore" as Admin
 
 rectangle "Sistema di rilevamento anomalie di traffico" {
+
+  usecase "Login\n(JWT RS256)" as UC7
 
   usecase "Invia dati\ndi traffico" as UC1
   usecase "Valida richiesta" as UC2
@@ -13,14 +15,19 @@ rectangle "Sistema di rilevamento anomalie di traffico" {
   usecase "Salva analisi" as UC5
   usecase "Blocca temporaneamente\nun IP" as UC6
 
-  usecase "Login" as UC7
-  usecase "Consulta statistiche\ncache" as UC8
+  usecase "Consulta statistiche\ndegli IP" as UC8
   usecase "Consulta storico\nanalisi" as UC9
   usecase "Svuota cache" as UC10
+  usecase "Consulta storico\nIP bloccati" as UC11
+  usecase "Crea utente USER" as UC12
+  usecase "Consulta utenti" as UC13
+  usecase "Verifica requisiti\npassword" as UC14
 }
 
+Client --> UC7
 Client --> UC1
 
+UC1 ..> UC7 : <<include>>
 UC1 ..> UC2 : <<include>>
 UC1 ..> UC3 : <<include>>
 UC3 ..> UC4 : <<include>>
@@ -31,10 +38,16 @@ Admin --> UC7
 Admin --> UC8
 Admin --> UC9
 Admin --> UC10
+Admin --> UC11
+Admin --> UC12
+Admin --> UC13
 
 UC8 ..> UC7 : <<include>>
 UC9 ..> UC7 : <<include>>
 UC10 ..> UC7 : <<include>>
+UC11 ..> UC7 : <<include>>
+UC12 ..> UC7 : <<include>>
+UC13 ..> UC7 : <<include>>
+UC12 ..> UC14 : <<include>>
 
 @enduml
-```

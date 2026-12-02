@@ -1,8 +1,10 @@
 @startuml sequenzaDetection
 title Rotta /api/detection
 
-actor "Traffic Simulator/Postman" as Client
+actor "Proxy / Simulatore (USER)" as Client
 participant "detectionRoutes" as Route
+participant "authMiddleware" as Auth
+participant "roleMiddleware" as Role
 participant "validationMiddleware" as Validation
 participant "DetectionController" as Controller
 participant "DetectionService" as Service
@@ -15,14 +17,24 @@ participant "errorMiddleware" as errorMiddleware
 database "SQLite" as DB
 
 
-Client -> Route : POST /api/detection\nsourceIp, packets, bytes, synPacketsCount
-Route -> Validation : valida campi richiesta
+Client -> Route : POST /api/detection\nBearer token\nsourceIp, packets, bytes, synPacketsCount
+Route -> Auth : verifica JWT con chiave pubblica (RS256)
+
+alt Token mancante o non valido
+    Auth --> Client : 401 Unauthorized
+else Token valido
+    Auth -> Role : next()\nreq.user = decoded token
+    Role -> Role : ruolo USER o ADMIN?
+    alt Ruolo non ammesso
+        Role --> Client : 403 Permessi insufficienti
+    else Ruolo ammesso
+Role -> Validation : valida campi richiesta
 
 alt Campi mancanti o non validi
     Validation --> Client : 400 Campi mancanti o Valori non validi
 else Campi presenti
     Validation -> Controller : next()
-    Controller -> Service : analyze(data)
+    Controller -> Service : analyze(data, username del client)
 
     Service -> Cache : getActiveBlock(sourceIp, now)
 
@@ -64,6 +76,10 @@ else Campi presenti
         Service --> Controller : classification + decision
         Controller --> Client : 200 OK + JSON response
     end
+end
+
+    end
+end
 end
 
 @enduml

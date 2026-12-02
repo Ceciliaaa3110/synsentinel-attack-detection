@@ -11,6 +11,7 @@ export class DetectionController {
   detect = async (req: Request, res: Response) => {
     const { sourceIp, packets, bytes, synPacketsCount } = req.body;
     const sample: TrafficSample = { sourceIp, packets, bytes, synPacketsCount };
-    res.json(await this.detectionService.analyze(sample));
+    const reportedBy: string | undefined = (req as any).user?.username; // impostato dall'authMiddleware
+    res.json(await this.detectionService.analyze(sample, reportedBy));
   };
 }

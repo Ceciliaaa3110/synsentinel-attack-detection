@@ -12,7 +12,7 @@ Nello specifico, sono state selezionate quattro features:
 - **bytes**, ovvero la quantità totale di bytes trasmessi nella comunicazione tra client (host) e service;
 - **synPacketsCount**, cioè l numero di pacchetti TCP che possiedono la flag SYN, che costituisce una caratteristica rilevante nell'osservazione del traffico di rete, per individuare attacchi SYN Flood;
 
-Nello specifico, il backend riceve le richieste tramite API REST sviluppate con Node.js, Express e TypeScript, verifica autenticazione e autorizzazione mediante token JWT per le rotte riservate, valida i dati ricevuti e avvia la pipeline di elaborazione.
+Nello specifico, il backend riceve le richieste tramite API REST sviluppate con Node.js, Express e TypeScript, verifica autenticazione e autorizzazione mediante token JWT firmati con chiave asimmetrica (RS256), valida i dati ricevuti e avvia la pipeline di elaborazione.
 
 Il traffico viene classificato tramite un approccio rule-based, basato su regole e soglie predefinite, distinguendo tra:
 - traffico benigno
@@ -23,7 +23,29 @@ Sulla base della classificazione ottenuta, il sistema produce una decisione oper
 
 Il sistema include inoltre una componente di persistenza dei dati basata sull'utilizzo di database relazionale esterno, interfacciato mediante Sequelize, così da memorizzare le analisi effettuate e mantenere uno storico delle richieste analizzate.
 
-Le informazioni salvate possono essere consultate attraverso rotte protette riservate agli utenti amministratori.
+Le informazioni salvate possono essere consultate attraverso rotte protette riservate agli utenti amministratori, che gestiscono anche gli account dei client.
+
+## Scenario d'uso
+
+Un calzaturificio del Fermano vende online. Il sito gira su un server aziendale e un tecnico esterno ne cura la sicurezza. I rischi principali sono due:
+- **il sito smette di funzionare** (DoS): durante un SYN flood il server esaurisce le connessioni disponibili e i clienti non riescono più ad aprire le pagine. Nel giorno del Black Friday significa fatturato perso e pubblicità pagata inutilmente;
+- **qualcuno prende il controllo del negozio** (brute force): indovinando la password del pannello di amministrazione, un attaccante può rubare i dati dei clienti (con obbligo di notifica al Garante entro 72 ore secondo il GDPR), alterare la pagina di pagamento o inviare truffe a nome dell'azienda.
+
+Il sistema si inserisce così:
+
+| Nella realtà | Nel sistema |
+|---|---|
+| il proxy davanti al sito, che ogni pochi secondi riassume il traffico di ciascun IP | client con ruolo `USER`, che chiama `POST /api/detection` |
+| il riassunto del traffico | campione: `packets`, `bytes`, `synPacketsCount` |
+| il server centrale di analisi | il backend di questo progetto |
+| il tecnico informatico | utente `ADMIN` |
+
+Una giornata tipo:
+- **Black Friday, ore 9:00.** Un IP sconosciuto invia migliaia di pacchetti SYN senza completare le connessioni. Il sistema risponde `DoS` / `TEMP_BLOCK` e il proxy scarta quell'IP per 5 minuti: i clienti continuano a comprare. Se l'IP riprova, la risposta arriva subito dallo stato in memoria, senza nuova analisi.
+- **Durante la notte.** Un IP apre ripetutamente connessioni brevi verso il pannello di login. I primi episodi generano solo un `ALERT`, perché potrebbe essere il titolare che sbaglia password; al quinto episodio in 10 minuti l'IP viene bloccato.
+- **Lunedì mattina.** Il tecnico, con il proprio token di amministratore, consulta lo storico delle analisi e dei blocchi e, se un fornitore è stato bloccato per errore, svuota la cache.
+
+Il sistema **decide ma non applica**: la decisione viene restituita al client, ed è il proxy a scartare il traffico bloccato. Feature e soglie sono semplificate a scopo didattico rispetto a un sistema di rilevamento reale.
 
 ## Strumenti per lo sviluppo
 
@@ -32,7 +54,8 @@ Le informazioni salvate possono essere consultate attraverso rotte protette rise
 - TypeScript
 - Sequelize
 - SQLite
-- JWT
+- JWT (RS256)
+- bcrypt
 - Docker
 - Jest
 - Postman
@@ -46,15 +69,18 @@ Le informazioni salvate possono essere consultate attraverso rotte protette rise
 
 ### Diagramma di sequenza
 
-Prima di analizzare nel dettaglio il funzioanamento delle singole rotte mediante i daigrammi di sequenza, di seguito si riporta una tabella che ne riassume le principali caratteristiche.
+Prima di analizzare nel dettaglio il funzionamento delle singole rotte mediante i diagrammi di sequenza, di seguito si riporta una tabella che ne riassume le principali caratteristiche.
 
 | Metodo | Endpoint | Descrizione | Autenticazione | Gestore richiesta HTTP |
 |--------|----------|------------|-------------|----------------|
-| `POST` | `/api/auth/login` | Verifica le credenziali dell'utente e genera un token JWT | No | AuthController |
-| `POST` | `/api/detection` | Riceve i dati di traffico e ne restituisce la classificazione e la decisone | No | DetectionController |
-| `GET` | `/api/admin/statistics` | Restituisce il numero di richieste e l'eventuale stato di blocco temporaneo associato a ciascun Ip monitorato presente in cache | JWT | AdminController |
-| `GET` | `/api/admin/analysis` | Restituisce l'elenco delle analisi di traffico memorizzate nel database | JWT | AdminController |
-| `DELETE` | `/api/admin/cache` | Svuota la cache del sistema | JWT | AdminController |
+| `POST` | `/api/auth/login` | Verifica le credenziali e genera un token JWT firmato RS256 | No | AuthController |
+| `POST` | `/api/detection` | Riceve un campione di traffico e ne restituisce classificazione e decisione | JWT (USER o ADMIN) | DetectionController |
+| `GET` | `/api/admin/statistics` | Stato in memoria di ciascun IP: richieste, episodi di brute force, eventuale blocco attivo con motivo e scadenza | JWT (ADMIN) | AdminController |
+| `GET` | `/api/admin/analysis` | Storico delle analisi di traffico, con il client che ha inviato ogni campione | JWT (ADMIN) | AdminController |
+| `GET` | `/api/admin/blocked` | Storico dei blocchi applicati, anche già scaduti | JWT (ADMIN) | AdminController |
+| `DELETE` | `/api/admin/cache` | Svuota lo stato in memoria degli IP | JWT (ADMIN) | AdminController |
+| `POST` | `/api/admin/users` | Crea un utente con ruolo USER, verificando i requisiti di username e password | JWT (ADMIN) | AdminController |
+| `GET` | `/api/admin/users` | Elenco degli utenti, senza password | JWT (ADMIN) | AdminController |
 
 
 #### Rotta /api/auth/login
@@ -62,30 +88,25 @@ Prima di analizzare nel dettaglio il funzioanamento delle singole rotte mediante
 <img src="diagrammi/sequenzaLogin.png" width="100%">
 </p>
 
-Questa rotta autentica l'utente verificando username e password forniti.
-Se le credenziali inserite sono corrette, il server genera e restituisce un token JWT.
-Nella collection Postman è stato configurato uno **script Post-response** che, al termine di un login eseguito con successo, estrae automaticamente il token della risposta e lo salva nella variabile `token` contenuta nell'Environment: 
+Questa rotta autentica un utente (amministratore o client USER) verificando username e password.
+Se le credenziali sono corrette, il server genera e restituisce un token JWT **firmato con la chiave privata RSA** (algoritmo RS256).
+
+Nella collection Postman le richieste di login hanno uno **script Post-response** che salva il token ricevuto nell'Environment: `token` per l'amministratore, `userToken` per il proxy.
 ```bash
-const response = pm.response.json();
-pm.environment.set("token", response.token);
+pm.environment.set("token", pm.response.json().token);
 ```
-In questo modo, tutte le richieste protette da eseguire successivamente possono utilizzare automaticamente il token, senza la necessità di 
-inserirlo manualmente nell'_header Authorization_.
-L'_header Authorization_ è uno degli header della richiesta HTTP che il client invia, e serve per trasmettere le credenziali di autenticazione al server; nello specifico, contiene il token utilizzando lo schema Bearer definito dallo standard HTTP
+In questo modo le richieste protette usano automaticamente il token, senza inserirlo a mano nell'_header Authorization_, che trasmette le credenziali con lo schema Bearer:
 ```bash
 Authorization: Bearer <JWT>
 ```
 
 Il flusso di esecuzione della rotta è il seguente:
-- Il client (Postman) invia una richiesta `POST` all'endpoint `/api/auth/login`, contenente username e password
-- La richiesta viene intercettata da `authRoutes`, che la inoltra al metodo `login()` dell'`AuthController`
-- L'`AuthController` estrae le credenziali dalla richiesta e richiama il metodo `login()` dell'`AuthService`
-- L'`AuthService` utilizza il `UserRepository` per cercare l'utente nel database SQLite tramite il metodo `findByUsername()`
-- Lo `UserRepository` esegue una query sul database e restituisce i dati dell'utente eventualmente presente; se l'utente non esiste
-il server restituisce un'eccezione `Credenziali non valide`
-- L'`AuthService` quindi verifica che la password fornita corrisponda a quella memorizzata nel database tramite il metodo `bcrypt.compare()`
-- Se le credenziali sono corrette, viene generato un token JWT e il server restituisce una risposta `HTTP 200 OK` contenente il token; se invece le credenziali non sono valide, viene restituita un'eccezione contenente il messaggio `Credenziali non valide`
-
+- Il client invia una richiesta `POST` all'endpoint `/api/auth/login`, contenente username e password
+- `authRoutes` inoltra la richiesta al metodo `login()` dell'`AuthController`, che estrae le credenziali e richiama `AuthService.login()`
+- Se username o password mancano, l'`AuthService` lancia un `AppError` 400
+- L'`AuthService` cerca l'utente tramite `UserRepository.findByUsername()` e confronta la password con l'hash memorizzato tramite il `PasswordHasher` (bcrypt)
+- Se l'utente non esiste o la password è errata, viene lanciato un `AppError` 401 con lo stesso messaggio `Credenziali non valide` nei due casi, per non rivelare quali username esistono; l'`errorMiddleware` lo traduce nella risposta `HTTP 401 Unauthorized`
+- Se le credenziali sono corrette, l'`AuthService` firma un token contenente id, username e ruolo e il server restituisce `HTTP 200 OK` con il token
 
 
 #### Rotta /api/detection
@@ -93,26 +114,23 @@ il server restituisce un'eccezione `Credenziali non valide`
 <img src="diagrammi/sequenzaDetection.png" width="100%">
 </p>
 
-Questa rotta riceve i dati di traffico provenienti dal client e li analizza per individuare eventuali attacchi di rete.
+Questa rotta riceve un campione di traffico da un client autenticato (ad esempio il proxy del sito) e lo analizza per individuare eventuali attacchi.
 Il flusso di esecuzione della rotta è il seguente:
-- Il client invia una richiesta `POST` all'endpoint `/api/detection`
-- La richiesta viene intercettata da `detectionRoutes`, che la inoltra al `validationMiddleware`
-- Il `validationMiddlewar`e verifica che tutti i campi obbligatori siano presenti; se alcuni parametri mancano, la richiesta viene interrotta e viene restituita una risposta `HTTP 400 Bad Request`. Se la validazione ha esito positivo, la richiesta viene inoltrata al `DetectionController`
-- Il `DetectionController` richiama il metodo `analyze()` del `DetectionService`
-- Il `DetectionService` verifica, tramite il `CacheManagerService`, se l'indirizzo IP sorgente è già temporaneamente bloccato tramite il metodo `isBlocked()`. Di qui possono verificarsi due casi:
+- Il client invia una richiesta `POST` all'endpoint `/api/detection` con il proprio token nell'_header Authorization_
+- L'`authMiddleware` verifica il token con la chiave pubblica: se è assente o non valido la risposta è `HTTP 401 Unauthorized`
+- Il `roleMiddleware` ammette i ruoli USER e ADMIN; altrimenti la risposta è `HTTP 403 Forbidden`
+- Il `validationMiddleware` verifica che i campi siano presenti e coerenti (IP valido, interi non negativi, SYN non superiori ai pacchetti); altrimenti la risposta è `HTTP 400 Bad Request`
+- Il `DetectionController` costruisce il campione e richiama `DetectionService.analyze()`, passando anche lo username del client
+- Il `DetectionService` chiede a `IpStateStore` se l'IP ha un blocco attivo. Di qui possono verificarsi due casi:
   - Caso 1 – IP già bloccato
-    se l'IP risulta già presente nella cache dei blocchi temporanei, il servizio restituisce immediatamente l'esito `BLOCKED + TEMP_BLOCK`, ed il client riceve una risposta `HTTP 200 OK` contenente l'esito
-
+    il servizio restituisce subito il motivo del blocco, la decisione `TEMP_BLOCK` e la scadenza (`blockedUntil`), senza nuova analisi
   - Caso 2 – IP non bloccato
-    Il `DetectionService` aggiorna il contatore delle richieste dell'IP sorgente attraverso il metodo `updateRequestCount()` del `CacheManagerService`, e successivamente invia i dati al `RuleBasedClassifier`, che esegue la classificazione del traffico.
-    Quindi, il risultato della classificazione viene passato al `DecisionService` che determina la decisione finale ad esso associata.
-    L'analisi effettuata viene poi salvata nel database tramite il `TrafficAnalysisRepository`.
-    Se la decisione finale corrisponde a `TEMP_BLOCK`, il `BlockedIpRepository` salva anche le informazioni relative al blocco dell'indirizzo IP.
-    Infine il `DetectionService` restituisce al `DetectionController` la classificazione e la decisione ottenute, che vengono inviate al client in formato JSON con risposta `HTTP 200 OK`.
+    il servizio incrementa il contatore dell'IP e passa il campione al `Classifier` (`RuleBasedClassifier`). Se la classificazione è `BRUTE_FORCE`, registra l'episodio in `IpStateStore` e ottiene quanti episodi dello stesso IP cadono nella finestra temporale.
+    La `DecisionPolicy` stabilisce la decisione; l'analisi viene salvata dal `TrafficAnalysisRepository` insieme allo username del client.
+    Se la decisione è `TEMP_BLOCK`, `IpStateStore` registra il blocco con motivo e scadenza e il `BlockedIpRepository` lo salva nello storico.
+    Il client riceve `HTTP 200 OK` con classificazione e decisione.
 
-Se durante l'elaborazione si verifica un'eccezione, questa viene inoltrata all'`errorMiddleware`, che restituisce una risposta `HTTP 500 Internal Server Error`.
-
-
+Se durante l'elaborazione si verifica un errore imprevisto, l'`errorMiddleware` restituisce `HTTP 500 Internal Server Error` con un messaggio generico.
 
 
 #### Rotta /api/admin/statistics
@@ -120,99 +138,47 @@ Se durante l'elaborazione si verifica un'eccezione, questa viene inoltrata all'`
 <img src="diagrammi/sequenzaAdminStatistics.png" width="100%">
 </p>
 
-Questa rotta consente ad un amministratore autenticato di visualizzare lo stato degli indirizzi Ip monitorati dal sistema.
+Questa rotta consente a un amministratore di visualizzare lo stato in memoria degli indirizzi IP monitorati.
 Il flusso di esecuzione della rotta è il seguente:
-- Il client (Admin/Postman) invia una richiesta `GET` all'endpoint `/api/admin/statistics`, includendo il Bearer Token nell'_header Authorization_
-- La richiesta viene intercettata da `adminRoutes`, che la inoltra all'`authMiddleware`
-- L'`authMiddleware` verifica la validità del token JWT:
-  - se il token è assente o non valido, la richiesta viene interrotta e il server restituisce una risposta `HTTP 401 Unauthorized`.
-  - se il token è valido, l'`authMiddleware` decodifica il token, salva le informazioni dell'utente in `req.user` e richiama  la funzione `next()` per proseguire l'elaborazione della richiesta
-- La richiesta viene quindi inoltrata al `roleMiddleware`, che verifica che l'utente abbia il ruolo ADMIN:
-  - se l'utente non possiede il ruolo richiesto, il server restituisce una risposta `HTTP 403 Forbidden`
-  - se l'utente è un amministratore, il roleMiddleware richiama next() e inoltra la richiesta all'AdminController
-- L'`AdminController` richiama quindi il metodo `getAllStatistics()` del `CacheManagerService` per recuperare le statistiche degli indirizzi Ip monitorati (numero di richieste effettuate, evetnuale stato di blocco temporaneo), memorizzate nella cache. Tali statistiche verranno poi restituite all'`AdminController`, che invierà al client una risposta `HTTP 200 OK` contenente le relative statistiche.
+- Il client invia una richiesta `GET` all'endpoint `/api/admin/statistics` con il Bearer Token
+- L'`authMiddleware` verifica il token (`401` se assente o non valido) e il `roleMiddleware` verifica il ruolo ADMIN (`403` altrimenti); i due controlli sono applicati una volta sola a tutto il router `adminRoutes`
+- L'`AdminController` richiama `MonitoringService.getIpStatistics()`, che legge lo stato da `IpStateStore`
+- Il client riceve `HTTP 200 OK` con, per ogni IP: richieste analizzate, episodi recenti di brute force, eventuale blocco attivo con motivo e scadenza
 
-La **cache** è stata realizzata tramite una `Map`, una struttura dati nativa di JavaScrpt basata su coppie _chiave-valore_
-```bash
-private cache = new Map<string, CacheEntry>();
+Lo stato degli IP è conservato in `IpStateStore` tramite una `Map`, struttura dati nativa di JavaScript basata su coppie _chiave-valore_:
+```ts
+private readonly states = new Map<string, IpState>();
 ```
-- la _chiave_ è rappresentata dall'indirizzo Ip sorgente del traffico inviato
-- il _valore_ è associato alla variabile `CacheEntry`, contenente il numero di richieste effettuate dall'Ip ed eventualmente la data di scadenza del blocco temporaneo
+- la _chiave_ è l'indirizzo IP sorgente
+- il _valore_ (`IpState`) contiene il numero di richieste, gli istanti degli episodi di brute force recenti ed eventualmente scadenza e motivo del blocco
 
-
-Nel contesto di questo progetto, la gestione della cache è stata affidata al metodo  `updateRequestCount` che recupera il record associato all'indirizzo IP mediante il metodo `this.cache.get(sourceIp)`: se l'IP non è ancora presente, viene creato un nuovo CacheEntry con il contatore delle richieste effettuale inizializzato a zero. 
-Successivamente il numero di richieste viene incrementato, e la cache viene aggiornata tramite il metodo `this.cache.set(sourceIp, current)`.
-```bash
-updateRequestCount(sourceIp: string): CacheEntry {
-    
-    const current = this.cache.get(sourceIp) || { requestCount: 0 };
-
-    current.requestCount += 1;
-    this.cache.set(sourceIp, current);
-    return current;
-  }
+Gli episodi di brute force vengono contati in una **finestra mobile**: a ogni nuovo episodio quelli più vecchi della finestra vengono scartati.
+```ts
+recordBruteForceEpisode(sourceIp: string, now: Date, windowMinutes: number): number {
+  const state = this.get(sourceIp);
+  const windowStart = now.getTime() - windowMinutes * 60_000;
+  state.bruteForceEpisodes = state.bruteForceEpisodes.filter((t) => t > windowStart);
+  state.bruteForceEpisodes.push(now.getTime());
+  return state.bruteForceEpisodes.length;
+}
 ```
+Il metodo `getActiveBlock()` restituisce scadenza e motivo del blocco solo se la scadenza è successiva all'istante corrente; quando il blocco scade l'IP torna a essere analizzato.
+Tutti i metodi che dipendono dal tempo ricevono l'istante `now` come parametro: così il comportamento è deterministico e verificabile nei test.
 
-Il metodo `isBlocked()` ha il compito di verificare se un determinato indirizzo IP risulta attualmente soggetto ad un blocco temporaneo. 
-
-Per farlo, consulta la Map tramite il metodo `this.cache.get(sourceIp)`, recuperando il `CacheEntry` associato all'indirizzo Ip:
--  se il record non è presente nella cache, allora l'IP non è mai stato bloccato e il metodo restituisce `false`
--  se invece il record esiste ma il campo `blockedUntil` non è presente, l'indirizzo Ip non è soggetto ad alcun blocco attivo e viene anche in questo caso restituito `false`
--  se il record è presente nella cache e presenta una data di scadenza del blocco, il metodo `new Date()` confronta tale valore con la data e l'ora correnti, e se il campo `blockedUntil` è successivo all'istante corrente, significa che il blocco è ancora valido; in questo scenario il metodo restituisce `true`, mentre altrimenti restituisce `false` consentendo ancora in futuro l'elaborazione delle richieste provenienti da quell'indirizzo IP.
-
-```bash
-isBlocked(sourceIp: string): boolean {
-    
-    const entry = this.cache.get(sourceIp);
-
-    if (!entry) {
-      return false;
-    }
-    if (!entry.blockedUntil) {
-      return false;
-    }
-    return entry.blockedUntil > new Date();
-  }
-```
-
-Il metodo `blockTemporarily()` viene richiamato quando il `DecisionService` stabilisce che un indirizzo Ip deve essere bloccato temporaneamente.
-Servendosi del metodo `this.cache.get(sourceIp)` recupera il record associato all'indirizzo IP, e se questo non è ancora presente nella Map, viene creato un nuovo `CacheEntry`.
-Successivamente viene creato un nuovo oggetto `Date`, al quale vengono aggiunti 5 minuti di blocco mediante il metodo `setMinutes()`, e la data ottenuta viene salvata nel campo `blockedUntil` del relativo `CacheEntry`.
-Infine, il record aggiornato viene memorizzato nuovamente nella Map tramite il metodo `this.cache.set(sourceIp, entry)`.
-
-```bash
-blockTemporarily(sourceIp: string, minutes: number = 5): void {
-    
-    const entry = this.cache.get(sourceIp) || { requestCount: 0 };
-
-    const blockedUntil = new Date();
-
-    blockedUntil.setMinutes(blockedUntil.getMinutes() + minutes);
-
-    entry.blockedUntil = blockedUntil;
-
-    this.cache.set(sourceIp, entry);
-  }
-```
 
 #### Rotta /api/admin/analysis
 <p align="center">
 <img src="diagrammi/sequenzaAdminAnalysis.png" width="100%">
 </p>
 
-Questa rotta consente ad un amministratore autenticato di visualizzare tutte le analisi del traffico memorizzate nel database.
+Questa rotta consente a un amministratore di visualizzare tutte le analisi di traffico memorizzate nel database.
 Il flusso di esecuzione della rotta è il seguente:
-- Il client invia una richiesta `GET` all'endpoint `/api/admin/analysis`, includendo il Bearer Token nell'_header Authorization_
-- La richiesta viene intercettata da `adminRoutes`, che la inoltra all'`authMiddleware`
-- L'`authMiddleware` verifica la validità del token JWT:
-  - se il token è assente o non valido, la richiesta viene interrotta e il server restituisce una risposta `HTTP 401 Unauthorized`
-  - se il token è valido, l'`authMiddleware` decodifica il token, salva le informazioni dell'utente in `req.user` e richiama il metodo `next()` per proseguire l'elaborazione della richiesta
-- La richiesta viene quindi inoltrata al `roleMiddleware`, che verifica che l'utente possieda il ruolo ADMIN:
-  - se l'utente non è autorizzato, il server restituisce una risposta `HTTP 403 Forbidden` 
-  - se l'utente possiede il ruolo ADMIN, il `roleMiddleware` richiama il metodo `next()` e inoltra la richiesta all'`AdminController`
-- L'`AdminController` richiama il metodo `findAll()` del `TrafficAnalysisRepository`: tale metodo esegue una query `SELECT` sul database SQLite per recuperare tutte le analisi del traffico memorizzate
-- L'elenco delle analisi viene quindi restituito all'`AdminController`, che poi invia al client una risposta `HTTP 200 OK` contenente la lista delle analisi in formato JSON.
+- Il client invia una richiesta `GET` all'endpoint `/api/admin/analysis` con il Bearer Token
+- `authMiddleware` e `roleMiddleware` verificano token e ruolo ADMIN (`401` / `403` in caso di esito negativo)
+- L'`AdminController` richiama `MonitoringService.listAnalyses()`, che delega a `TrafficAnalysisRepository.findAll()` la query sul database
+- Il client riceve `HTTP 200 OK` con l'elenco delle analisi, dalla più recente, ciascuna con lo username del client che ha inviato il campione
 
+La rotta `/api/admin/blocked` segue lo stesso flusso, usando `MonitoringService.listBlockedIps()` e `BlockedIpRepository.findAll()`: restituisce lo storico permanente dei blocchi, anche di quelli già scaduti o cancellati dalla cache.
 
 
 #### Rotta /api/admin/cache
@@ -220,17 +186,32 @@ Il flusso di esecuzione della rotta è il seguente:
 <img src="diagrammi/sequenzaAdminCache.png" width="100%">
 </p>
 
-Questa rotta consente ad un amministratore autenticato di svuotare la cache utilizzata dal sistema.
+Questa rotta consente a un amministratore di svuotare lo stato in memoria degli IP, ad esempio per sbloccare un IP legittimo bloccato per errore.
 Il flusso di esecuzione della rotta è il seguente:
-- Il client invia una richiesta `DELETE` all'endpoint `/api/admin/cache`, includendo il Bearer Token nell'_header Authorization_
-- La richiesta viene intercettata da `adminRoutes`, che la inoltra all'`authMiddleware` per verificare la validità del token JWT:
-  - se il token è assente o non valido, la richiesta viene interrotta e il server restituisce una risposta `HTTP 401 Unauthorized`
-  - se il token è valido, l'`authMiddleware` decodifica il token, salva le informazioni dell'utente in `req.user` e richiama il metodo `next()` per proseguire l'elaborazione della richiesta
-- La richiesta viene quindi inoltrata al `roleMiddleware`, che verifica che l'utente possieda il ruolo ADMIN:
-  - se l'utente non è autorizzato, il server restituisce una risposta `HTTP 403 Forbidden` 
-  - se l'utente possiede il ruolo ADMIN, il `roleMiddleware` richiama il metodo `next()` e inoltra la richiesta all'`AdminController`, che a sua volta richiama il metodo `clearCache()` dell'`AdminService`
-- L'`AdminService` richiama il metodo `clear()` del `CacheManagerService`, che fa sì che tutti i dati memorizzati nella cache vengano eliminati. La conferma dell'operazione viene poi inoltrata all'`AdminService` che a sua volta restituisce l'esito all'`AdminController`
-- L'`AdminController`, quindi, invia al client una risposta `HTTP 200 OK` contenente il messaggio `"Cache svuotata"`
+- Il client invia una richiesta `DELETE` all'endpoint `/api/admin/cache` con il Bearer Token
+- `authMiddleware` e `roleMiddleware` verificano token e ruolo ADMIN (`401` / `403` in caso di esito negativo)
+- L'`AdminController` richiama `MonitoringService.clearIpStates()`, che svuota `IpStateStore`
+- Il client riceve `HTTP 200 OK` con il messaggio `"Cache svuotata"`
+
+Lo storico nel database (analisi e blocchi) non viene modificato.
+
+
+#### Rotta /api/admin/users
+<p align="center">
+<img src="diagrammi/sequenzaAdminUsers.png" width="100%">
+</p>
+
+Questa rotta consente a un amministratore di creare gli account dei client che inviano traffico, ad esempio il proxy del sito.
+Il flusso di esecuzione della rotta è il seguente:
+- Il client invia una richiesta `POST` all'endpoint `/api/admin/users` con il Bearer Token, username e password
+- `authMiddleware` e `roleMiddleware` verificano token e ruolo ADMIN (`401` / `403` in caso di esito negativo)
+- L'`AdminController` richiama `UserService.createUser()`, il servizio pubblico del modulo auth
+- Lo `UserService` verifica username e password con `credentialsPolicy`: se qualche requisito non è rispettato la risposta è `HTTP 400 Bad Request` con l'elenco completo dei requisiti mancanti (campo `details`)
+- Se lo username è già in uso la risposta è `HTTP 409 Conflict`
+- Altrimenti la password viene trasformata in hash dal `PasswordHasher` (bcrypt) e l'utente viene salvato con ruolo **USER**: il ruolo non viene mai letto dalla richiesta, quindi tramite API non si possono creare amministratori
+- Il client riceve `HTTP 201 Created` con id, username e ruolo del nuovo utente, senza password
+
+Con `GET /api/admin/users` l'amministratore ottiene l'elenco degli utenti; il campo password è escluso già nella query del `UserRepository`.
 
 
 ## Architettura
@@ -244,13 +225,15 @@ backend/src/
 │   ├── errors/             AppError: errori applicativi con codice HTTP
 │   └── middleware/         auth, role, validation, notFound, error
 ├── modules/
-│   ├── auth/               login: Role, User, UserRepository, AuthService, controller, routes
+│   ├── auth/               Role, User, UserRepository, PasswordHasher, credentialsPolicy,
+│   │                       AuthService (login), UserService (gestione utenti), controller, routes
 │   ├── detection/
 │   │   ├── classifiers/    Classifier (interfaccia), RuleBasedClassifier
 │   │   ├── policy/         DecisionPolicy: classificazione -> decisione
 │   │   ├── store/          IpStateStore: stato degli IP in memoria
 │   │   └── ...             modelli, repository, DetectionService, MonitoringService, controller, routes
-│   └── admin/              solo controller e routes: espone MonitoringService ai soli ADMIN
+│   └── admin/              solo controller e routes: espone MonitoringService e UserService ai soli ADMIN
+├── scripts/                generateKeys.ts: genera la coppia di chiavi RSA (npm run keys)
 ├── container.ts            composition root: crea gli oggetti e collega le dipendenze
 ├── app.ts                  crea l'app Express e monta i router
 └── server.ts               legge la configurazione e avvia il server
@@ -258,9 +241,34 @@ backend/src/
 
 Regole seguite:
 - **le dipendenze vanno in una sola direzione**: routes -> middleware -> controller -> service -> repository -> model;
-- **un modulo usa i servizi pubblici di un altro modulo, mai i suoi repository o il suo store**: ad esempio admin usa `MonitoringService`, non `IpStateStore` o `TrafficAnalysisRepository`;
+- **un modulo usa i servizi pubblici di un altro modulo, mai i suoi repository o il suo store**: ad esempio admin usa `MonitoringService` e `UserService`, non `IpStateStore`, `TrafficAnalysisRepository` o `UserRepository`;
 - **le dipendenze vengono passate nel costruttore** e create in un unico punto (`container.ts`);
 - **gli errori previsti** (dati mancanti, credenziali errate, ...) sono `AppError` con il proprio codice HTTP; tutti gli altri diventano `500` con un messaggio generico.
+
+## Sicurezza
+
+**Token JWT con due chiavi (RS256)**
+
+I token sono firmati con un algoritmo asimmetrico, che usa una coppia di chiavi RSA:
+- la **chiave privata** (`keys/private.pem`) firma i token al login; resta solo sul server e non viene mai pubblicata;
+- la **chiave pubblica** (`keys/public.pem`) verifica i token nell'`authMiddleware`; può essere condivisa con altri servizi, che così controllano i token senza poterne creare di falsi.
+
+Il middleware accetta esplicitamente solo l'algoritmo `RS256`: un token firmato con un'altra chiave o con un altro algoritmo (ad esempio HS256) viene rifiutato con `401`. Le chiavi si generano con `npm run keys`, sono escluse dal repository e in Docker vengono montate in sola lettura, quindi la chiave privata non entra nell'immagine.
+
+**Requisiti delle credenziali** (`credentialsPolicy.ts`)
+
+| Campo | Requisiti |
+|---|---|
+| username | da 3 a 30 caratteri; solo lettere, numeri, punto, trattino e underscore |
+| password | almeno 8 caratteri (al massimo 72, limite di bcrypt); almeno una lettera e almeno un numero; nessuno spazio |
+
+Se un requisito non è rispettato, la risposta `400` elenca tutti i problemi nel campo `details`, così l'amministratore corregge tutto in una volta. Le password sono salvate solo come hash bcrypt e non compaiono mai nelle risposte.
+
+**Ruoli**
+- `ADMIN`: consulta e gestisce il sistema; può inviare traffico per prova;
+- `USER`: client che invia campioni di traffico (ad esempio il proxy); non accede alle rotte `/api/admin`.
+
+Gli utenti creati tramite API hanno sempre ruolo `USER`: l'unico amministratore nasce dal seed, con credenziali configurabili.
 
 ## Regole di classificazione e decisione
 
@@ -289,13 +297,24 @@ Tutte le soglie sono configurabili con variabili d'ambiente (vedi [Configurazion
 
 ## Esempio di funzionamento
 
-L'esempio segue una sequenza di richieste lungo i livelli dell'architettura. Le risposte riportate sono quelle prodotte dal codice con le soglie di default.
+L'esempio segue una sequenza di richieste lungo i livelli dell'architettura. Le risposte riportate sono quelle prodotte dalla logica di detection con le soglie di default.
+
+**0. Il proxy si autentica**
+
+```bash
+curl -X POST http://localhost:3000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"proxy","password":"proxy2026"}'
+```
+
+La risposta contiene il token (`{"token":"..."}`), da inviare in tutte le richieste successive.
 
 **1. Un cliente sfoglia il catalogo**
 
 ```bash
 curl -X POST http://localhost:3000/api/detection \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <token del proxy>" \
   -d '{"sourceIp":"93.40.12.7","packets":60,"bytes":45000,"synPacketsCount":6}'
 ```
 
@@ -312,12 +331,12 @@ Richiesta: `{"sourceIp":"185.220.101.4","packets":5000,"bytes":300000,"synPacket
 ```
 
 Percorso della richiesta:
-1. `validationMiddleware` verifica che i campi ci siano e siano valori coerenti (IP valido, interi non negativi, SYN non superiori ai pacchetti);
+1. `authMiddleware` verifica il token con la chiave pubblica e `roleMiddleware` ammette il ruolo USER; `validationMiddleware` verifica che i campi ci siano e siano valori coerenti (IP valido, interi non negativi, SYN non superiori ai pacchetti);
 2. `DetectionController` costruisce il campione e lo passa a `DetectionService`;
 3. `DetectionService` controlla in `IpStateStore` che l'IP non sia già bloccato e ne incrementa il contatore;
 4. il `Classifier` ricevuto dal container (`RuleBasedClassifier`) classifica il campione come `DoS`;
 5. `DecisionPolicy` associa a `DoS` la decisione `TEMP_BLOCK`;
-6. `TrafficAnalysisRepository` salva l'analisi; `IpStateStore` blocca l'IP per 5 minuti e `BlockedIpRepository` lo registra nello storico.
+6. `TrafficAnalysisRepository` salva l'analisi con lo username del client; `IpStateStore` blocca l'IP per 5 minuti e `BlockedIpRepository` lo registra nello storico.
 
 **3. Lo stesso host riprova due minuti dopo**
 
@@ -442,52 +461,42 @@ Il progetto adotta diversi pattern software al fine di garantire separazione del
 
 ### Requisiti
 
-Docker Desktop installato, Postman installato.
+Docker Desktop, Node.js (per generare le chiavi e avviare il simulatore dal proprio computer) e Postman.
 
 ### Avvio
 
-Il progetto si avvia tramite **Docker Compose**, effettuando la procedura seguente: 
-1. clonare il repository con il comando
-
+Il progetto si avvia tramite **Docker Compose**, effettuando la procedura seguente:
+1. clonare il repository ed entrare nella cartella del backend
 ```bash
 git clone https://github.com/Ceciliaaa3110/Project_PA.git
+cd Project_PA/backend
 ```
-2. entrare nella cartella del progetto
+2. installare le dipendenze sul proprio computer (servono per generare le chiavi e per il simulatore)
 ```bash
-cd Project_PA
+npm install
 ```
-3. entrare nella cartella del backend, per raggiungere il file `docker-compose.yml`
+3. generare la coppia di chiavi RSA per i token JWT (vengono create in `keys/`, esclusa dal repository)
 ```bash
-cd backend
+npm run keys
 ```
-4. creare il file `.env` a partire dal modello e inserire una chiave segreta in `JWT_SECRET`
+4. creare il file `.env` a partire dal modello; i valori di default funzionano, ma conviene cambiare le password
 ```bash
 cp .env.example .env
 ```
-5. generare l'immagine docker dell'applicazione, ricostruendola senza usare la cache
-
+5. costruire l'immagine Docker e avviare il backend
 ```bash
 docker compose build --no-cache
-```
-6. avvio dei servizi definiti nel file `docker-compose.yml`
-```bash
 docker compose up
 ```
-
-7. al primo avvio, in un secondo terminale, creare l'utente amministratore
+6. al primo avvio, in un secondo terminale, creare l'amministratore e l'utente USER del proxy
 ```bash
 docker compose exec backend npm run seed
 ```
-
-8. sempre dalla cartella `backend`, eseguire il simulatore di traffico
+7. sempre dalla cartella `backend`, eseguire il simulatore di traffico: si autentica come `PROXY_USERNAME` e invia i campioni con il proprio token
 ```bash
 npm run simulate
 ```
-9. aprire **Postman** e importare la collection `Project_collection.json`: da Postman è possibile inviare le richieste agli endpoint dell'applicazione.
-
-
-
-
+8. aprire **Postman**, importare la collection `Project_collection.json` e l'environment `Project_PA.postman_environment.json`, ed eseguire per prime le due richieste di login, che salvano i token.
 
 ## Configurazione
 
@@ -495,11 +504,13 @@ Le variabili d'ambiente sono lette e validate in `src/config/env.ts`. Il file `.
 
 | Variabile | Obbligatoria | Default | Uso |
 |---|---|---|---|
-| `JWT_SECRET` | sì | – | chiave per firmare e verificare i token JWT; senza di essa il server non si avvia |
+| `JWT_PRIVATE_KEY_PATH` | no | `keys/private.pem` | chiave privata RSA che firma i token; senza il file il server non si avvia |
+| `JWT_PUBLIC_KEY_PATH` | no | `keys/public.pem` | chiave pubblica RSA che verifica i token |
 | `JWT_EXPIRES_IN` | no | `1h` | durata dei token |
 | `PORT` | no | `3000` | porta del server |
 | `DB_STORAGE` | no | `database.sqlite` | percorso del database SQLite |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | no | `admin`, `admin123` | credenziali dell'amministratore creato da `npm run seed` |
+| `PROXY_USERNAME`, `PROXY_PASSWORD` | no | – | utente USER del client creato da `npm run seed` e usato dal simulatore |
 | `DOS_SYN_MIN` | no | `200` | SYN minimi in un campione per un SYN flood |
 | `DOS_SYN_RATIO` | no | `0.8` | quota minima di SYN sui pacchetti per un SYN flood |
 | `DOS_PACKETS_MIN` | no | `10000` | pacchetti oltre i quali il campione è un DoS volumetrico |
@@ -508,17 +519,19 @@ Le variabili d'ambiente sono lette e validate in `src/config/env.ts`. Il file `.
 | `BRUTE_FORCE_BLOCK_AFTER` | no | `5` | episodi nella finestra dopo i quali l'avviso diventa blocco |
 | `BLOCK_MINUTES` | no | `5` | durata del blocco temporaneo |
 
-Se si aggiorna un'installazione precedente, eliminare il vecchio `database.sqlite`: la tabella delle analisi ora contiene anche `synPacketsCount` e `sequelize.sync()` non modifica le tabelle già esistenti.
+Se si aggiorna un'installazione precedente, eliminare il vecchio `database.sqlite`: la tabella delle analisi ora contiene anche `synPacketsCount` e `reportedBy`, e `sequelize.sync()` non modifica le tabelle già esistenti.
 
-Il file `docker-compose.yml` definisce i servizi Docker necessari all'esecuzione del progetto e ne automatizza l'avvio
+Il file `docker-compose.yml` definisce i servizi Docker necessari all'esecuzione del progetto, ne automatizza l'avvio e monta la cartella `keys` in sola lettura.
 
-Il file `seedUsers.ts` (comando `npm run seed`) inizializza il database `database.sqlite` creando, in caso di assenza, un utente amministratore con password memorizzata come hash generato con bcrypt.
+Il file `seedUsers.ts` (comando `npm run seed`) inizializza il database `database.sqlite` creando, in caso di assenza, l'amministratore e, se configurato, l'utente USER del proxy, con password memorizzate come hash bcrypt e verificate secondo i requisiti delle credenziali.
 
-Il file `TrafficSimulator.ts` genera il traffico di rete simulato.
+Il file `trafficSimulator.ts` (comando `npm run simulate`) genera il traffico di rete simulato: si autentica come utente USER e invia i campioni con il proprio token.
+
+Il file `generateKeys.ts` (comando `npm run keys`) genera la coppia di chiavi RSA; non sovrascrive chiavi esistenti, salvo con `npm run keys -- --force`, che invalida i token già emessi.
 
 Il file `Project_collection.json` contiene la Collection Postman di richieste HTTP già configurate, per testare automaticamente le API del progetto.
 
-Il file `Project_PA.postman_environment.json` contiene le variabili utilizzate dalla collection, ovvero l'indirizzo del server (`baseURL`) e i token di autenticazione per le rotte amministrative (`token`). La definizione di questo Environment permette di modificare i volori in esso contenuti senza dover riaggiornare manualmente tutte le richieste contenute nella Collection.
+Il file `Project_PA.postman_environment.json` contiene le variabili utilizzate dalla collection, ovvero l'indirizzo del server (`baseURL`, di default `http://localhost:3000`), il token dell'amministratore (`token`) e quello del proxy (`userToken`), salvati automaticamente dalle richieste di login. La definizione di questo Environment permette di modificare i valori in esso contenuti senza dover riaggiornare manualmente tutte le richieste contenute nella Collection.
 
 
 ## Test
@@ -542,7 +555,7 @@ I test si eseguono dalla cartella `backend` con `npm test`.
   - la richiesta di utente non autorizzato venga interrotta e si associata alla restituzione di un errore HTTP `403 Forbidden`.
 
 - **errorMiddleware**
-  I test garantiscono che un `AppError` venga tradotto nel proprio codice HTTP (ad esempio `401`) e che un errore imprevisto produca un `500` con messaggio generico.
+  I test garantiscono che un `AppError` venga tradotto nel proprio codice HTTP (ad esempio `401`), che gli eventuali dettagli vengano inclusi nella risposta e che un errore imprevisto produca un `500` con messaggio generico.
 
 I test di validazione verificano anche il rifiuto (`400 Valori non validi`) di IP non validi, valori negativi o non interi, numeri passati come stringhe e SYN superiori ai pacchetti.
 
@@ -554,13 +567,24 @@ I campioni di riferimento sono raccolti in `tests/scenario.ts` e riproducono lo 
 - **DecisionPolicy**: brute force `ALERT` sotto la soglia di episodi e `TEMP_BLOCK` alla soglia.
 - **IpStateStore**: episodi contati solo dentro la finestra temporale; blocco attivo fino alla scadenza, con il suo motivo.
 - **DetectionService**: cliente normale consentito; SYN flood bloccato, servito dalla cache durante il blocco e di nuovo analizzato dopo la scadenza; brute force con quattro avvisi e blocco al quinto episodio; episodi distanti nel tempo che restano avvisi.
-- **AuthService**: token JWT con id, username e ruolo per credenziali corrette; `401` per password errata o utente inesistente; `400` per campi mancanti.
+**Autenticazione e utenti** (con chiavi RSA generate al volo e hasher finto, definiti in `tests/fakes.ts`)
+
+- **AuthService**: token firmato RS256 con id, username e ruolo; token non verificabile con una chiave pubblica diversa; `401` per password errata o utente inesistente; `400` per campi mancanti.
+- **authMiddleware**: token RS256 valido accettato e salvato in `req.user`; token mancante, firmato con un'altra chiave privata o firmato HS256 rifiutati con `401`.
+- **credentialsPolicy**: password e username validi accettati; password corte, senza numeri, senza lettere, con spazi o assenti rifiutate, con tutti i problemi segnalati insieme.
+- **UserService**: utente creato con ruolo USER, salvato solo come hash e restituito senza password; `400` con l'elenco dei requisiti mancanti; `409` per username già in uso.
 
 ### Test API
 
-Le API sono state testate manualmente tramite **Postman**, utilizzando la collection `Project_collection.json` contenente tutte le rotte implementate dal sistema.
+Le API si testano con **Postman**, usando la collection `Project_collection.json` e l'environment `Project_PA.postman_environment.json`. Ogni richiesta contiene un test automatico sul codice di stato atteso, quindi l'intera collection si può eseguire con il Collection Runner.
 
-Sono stati verificati sia i casi di successo, che quelli di errore per le operazioni di autenticazione, rilevamento del traffico, consultazione delle statistiche, recupero dello storico delle analisi, e pulizia della cache.
+| Cartella | Contenuto |
+|---|---|
+| Authentication | login admin e proxy (salvano i token), password errata (`401`), password mancante (`400`) |
+| Admin - Utenti | creazione utente (`201`), password non conforme (`400` con requisiti), username duplicato (`409`), elenco utenti |
+| Detection (token USER) | cliente normale (`ALLOW`), SYN flood (`TEMP_BLOCK`), accessi ripetuti (`BRUTE_FORCE`), campo mancante e valori non validi (`400`) |
+| Admin - Monitoraggio | statistiche, storico analisi, storico blocchi, svuotamento cache |
+| Security Tests | detection e rotte admin senza token (`401`), rotte admin con token USER (`403`) |
 
 ## Autore
 

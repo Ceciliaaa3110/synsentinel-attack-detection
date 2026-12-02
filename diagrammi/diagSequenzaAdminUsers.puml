@@ -1,0 +1,51 @@
+@startuml sequenzaAdminUsers
+title Rotta POST /api/admin/users
+
+actor "Admin/Postman" as Admin
+participant "adminRoutes" as Route
+participant "authMiddleware" as Auth
+participant "roleMiddleware" as Role
+participant "AdminController" as Controller
+participant "UserService" as Service
+participant "credentialsPolicy" as Policy
+participant "PasswordHasher\n(bcrypt)" as Hasher
+participant "UserRepository" as Repo
+database "SQLite\nUsers" as DB
+
+Admin -> Route : POST /api/admin/users\nBearer token\nusername, password
+Route -> Auth : verifica JWT con chiave pubblica (RS256)
+
+alt Token mancante/non valido
+    Auth --> Admin : 401 Unauthorized
+else Token valido
+    Auth -> Role : next()\nreq.user = decoded token
+    alt Ruolo diverso da ADMIN
+        Role --> Admin : 403 Permessi insufficienti
+    else Ruolo ADMIN
+        Role -> Controller : next()
+        Controller -> Service : createUser(username, password)
+        Service -> Policy : validateUsername + validatePassword
+        Policy --> Service : requisiti non rispettati
+
+        alt Credenziali non conformi
+            Service --> Controller : AppError 400 + details
+            Controller --> Admin : 400 + elenco requisiti mancanti
+        else Credenziali conformi
+            Service -> Repo : findByUsername(username)
+            Repo -> DB : SELECT user
+            alt Username già in uso
+                Service --> Controller : AppError 409
+                Controller --> Admin : 409 Conflict
+            else Username libero
+                Service -> Hasher : hash(password)
+                Hasher --> Service : hash
+                Service -> Repo : create(username, hash, USER)
+                Repo -> DB : INSERT user
+                Service --> Controller : id, username, role (senza password)
+                Controller --> Admin : 201 Created
+            end
+        end
+    end
+end
+
+@enduml

@@ -16,6 +16,13 @@ describe("errorMiddleware", () => {
     expect(res.json).toHaveBeenCalledWith({ error: "Credenziali non valide" });
   });
 
+  test("AppError con dettagli: li include nella risposta", () => {
+    errorMiddleware(AppError.badRequest("Credenziali non conformi ai requisiti", ["password: almeno un numero"]), {} as any, res, jest.fn());
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: "Credenziali non conformi ai requisiti", details: ["password: almeno un numero"] });
+  });
+
   test("errore imprevisto: 500 con messaggio generico", () => {
     errorMiddleware(new Error("dettaglio interno"), {} as any, res, jest.fn());
 

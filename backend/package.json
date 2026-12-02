@@ -9,7 +9,8 @@
     "start": "node dist/server.js",
     "simulate": "ts-node src/client/trafficSimulator.ts",
     "test": "jest",
-    "seed": "ts-node src/seed/seedUsers.ts"
+    "seed": "ts-node src/seed/seedUsers.ts",
+    "keys": "ts-node src/scripts/generateKeys.ts"
   },
   "keywords": [],
   "author": "",

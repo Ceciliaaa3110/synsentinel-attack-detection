@@ -1,40 +1,43 @@
-import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { AuthService } from "../modules/auth/AuthService";
-import { AppError } from "../shared/errors/AppError";
+import { createTestKeys, fakeHasher } from "./fakes";
 
-describe("AuthService", () => {
-  const secret = "chiave-di-test";
-  let userRepository: { findByUsername: jest.Mock };
+describe("AuthService (JWT RS256)", () => {
+  const keys = createTestKeys();
+  const otherKeys = createTestKeys();
   let service: AuthService;
 
-  beforeAll(async () => {
-    const hash = await bcrypt.hash("password-giusta", 4);
-    userRepository = {
+  beforeAll(() => {
+    const userRepository = {
       findByUsername: jest.fn(async (username: string) =>
-        username === "mario" ? { id: 1, username: "mario", password: hash, role: "USER" } : null
+        username === "mario" ? { id: 1, username: "mario", password: "hashed:password1", role: "USER" } : null
       ),
     };
-    service = new AuthService(userRepository as any, secret, "1h");
+    service = new AuthService(userRepository as any, fakeHasher, keys.privateKey, "1h");
   });
 
-  test("credenziali corrette: restituisce un JWT con id, username e ruolo", async () => {
-    const token = await service.login("mario", "password-giusta");
-    const payload: any = jwt.verify(token, secret);
+  test("credenziali corrette: JWT firmato RS256 con id, username e ruolo", async () => {
+    const token = await service.login("mario", "password1");
 
-    expect(payload).toMatchObject({ id: 1, username: "mario", role: "USER" });
+    expect(jwt.decode(token, { complete: true })?.header.alg).toBe("RS256");
+    expect(jwt.verify(token, keys.publicKey, { algorithms: ["RS256"] })).toMatchObject({ id: 1, username: "mario", role: "USER" });
+  });
+
+  test("il token non è verificabile con una chiave pubblica diversa", async () => {
+    const token = await service.login("mario", "password1");
+
+    expect(() => jwt.verify(token, otherKeys.publicKey, { algorithms: ["RS256"] })).toThrow();
   });
 
   test("password errata: errore 401", async () => {
-    await expect(service.login("mario", "sbagliata")).rejects.toMatchObject({ statusCode: 401 });
+    await expect(service.login("mario", "sbagliata1")).rejects.toMatchObject({ statusCode: 401 });
   });
 
   test("utente inesistente: errore 401 con lo stesso messaggio", async () => {
-    await expect(service.login("nessuno", "x")).rejects.toThrow("Credenziali non valide");
+    await expect(service.login("nessuno", "password1")).rejects.toThrow("Credenziali non valide");
   });
 
   test("campi mancanti: errore 400", async () => {
-    await expect(service.login(undefined, "x")).rejects.toBeInstanceOf(AppError);
-    await expect(service.login(undefined, "x")).rejects.toMatchObject({ statusCode: 400 });
+    await expect(service.login(undefined, "password1")).rejects.toMatchObject({ statusCode: 400 });
   });
 });

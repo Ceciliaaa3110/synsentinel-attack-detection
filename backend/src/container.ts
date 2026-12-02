@@ -2,6 +2,8 @@ import type { AppConfig } from "./config/env";
 import createAuthMiddleware from "./shared/middleware/authMiddleware";
 
 import { UserRepository } from "./modules/auth/UserRepository";
+import { BcryptPasswordHasher } from "./modules/auth/PasswordHasher";
+import { UserService } from "./modules/auth/UserService";
 import { AuthService } from "./modules/auth/AuthService";
 import { AuthController } from "./modules/auth/authController";
 
@@ -24,15 +26,18 @@ import { AdminController } from "./modules/admin/adminController";
  */
 export function createContainer(config: AppConfig) {
   // condivisi
-  const authMiddleware = createAuthMiddleware(config.jwtSecret);
+  const authMiddleware = createAuthMiddleware(config.jwtPublicKey); // verifica con la chiave pubblica
 
   // modulo auth
   const userRepository = new UserRepository();
-  const authService = new AuthService(userRepository, config.jwtSecret, config.jwtExpiresIn);
+  const hasher = new BcryptPasswordHasher();
+  const authService = new AuthService(userRepository, hasher, config.jwtPrivateKey, config.jwtExpiresIn); // firma con la chiave privata
+  const userService = new UserService(userRepository, hasher);
 
   // modulo detection
   const ipStateStore = new IpStateStore(); // un'unica istanza condivisa da detection e monitoraggio
   const analysisRepository = new TrafficAnalysisRepository();
+  const blockedIpRepository = new BlockedIpRepository();
   const d = config.detection;
   const detectionService = new DetectionService(
     new RuleBasedClassifier({ // <- strategia di classificazione in uso
@@ -44,16 +49,16 @@ export function createContainer(config: AppConfig) {
     new DecisionPolicy(d.bruteForceBlockAfter),
     ipStateStore,
     analysisRepository,
-    new BlockedIpRepository(),
+    blockedIpRepository,
     { blockMinutes: d.blockMinutes, bruteForceWindowMinutes: d.bruteForceWindowMinutes }
   );
-  const monitoringService = new MonitoringService(ipStateStore, analysisRepository);
+  const monitoringService = new MonitoringService(ipStateStore, analysisRepository, blockedIpRepository);
 
   return {
     authMiddleware,
     authController: new AuthController(authService),
     detectionController: new DetectionController(detectionService),
-    adminController: new AdminController(monitoringService),
+    adminController: new AdminController(monitoringService, userService),
   };
 }
 

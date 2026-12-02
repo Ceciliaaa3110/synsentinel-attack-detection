@@ -1,11 +1,12 @@
 @startuml sequenzaLogin
 title Rotta /api/auth/login
 
-actor "Admin/Postman" as Client
+actor "Admin / Proxy (USER)" as Client
 participant "authRoutes" as Route
 participant "AuthController" as Controller
 participant "AuthService" as Service
 participant "UserRepository" as Repo
+participant "PasswordHasher\n(bcrypt)" as Hasher
 database "SQLite\nUsers" as DB
 
 Client -> Route : POST /api/auth/login\nusername, password
@@ -15,8 +16,11 @@ Service -> Repo : findByUsername(username)
 Repo -> DB : SELECT user
 DB --> Repo : user
 Repo --> Service : user
+Service -> Hasher : compare(password, hash)
+Hasher --> Service : esito
 
 alt Credenziali valide
+    Service -> Service : firma JWT con chiave privata (RS256)
     Service --> Controller : JWT token
     Controller --> Client : 200 OK + token
 else Credenziali non valide

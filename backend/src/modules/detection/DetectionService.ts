@@ -26,7 +26,10 @@ export class DetectionService {
     private readonly clock: () => Date = () => new Date()
   ) {}
 
-  async analyze(sample: TrafficSample): Promise<DetectionResult> {
+  /**
+   * Analizza un campione di traffico. reportedBy è lo username del client che lo ha inviato.
+   */
+  async analyze(sample: TrafficSample, reportedBy?: string): Promise<DetectionResult> {
     const now = this.clock();
 
     // 1. un IP già bloccato non viene rianalizzato: si restituisce il blocco in corso e il suo motivo
@@ -54,7 +57,7 @@ export class DetectionService {
     // 4. decisione
     const decision = this.policy.decide(classification, recentEpisodes);
 
-    await this.analysisRepository.save(sample, classification, decision);
+    await this.analysisRepository.save(sample, classification, decision, reportedBy);
 
     // 5. eventuale blocco temporaneo, registrato anche nello storico del database
     if (decision === TrafficDecision.TEMP_BLOCK) {

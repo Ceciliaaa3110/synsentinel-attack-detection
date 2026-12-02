@@ -1,5 +1,6 @@
 import type { IpStateStore } from "./store/IpStateStore";
 import type { TrafficAnalysisRepository } from "./TrafficAnalysisRepository";
+import type { BlockedIpRepository } from "./BlockedIpRepository";
 
 /**
  * Operazioni di consultazione e manutenzione del modulo detection.
@@ -9,7 +10,8 @@ import type { TrafficAnalysisRepository } from "./TrafficAnalysisRepository";
 export class MonitoringService {
   constructor(
     private readonly ipStateStore: IpStateStore,
-    private readonly analysisRepository: TrafficAnalysisRepository
+    private readonly analysisRepository: TrafficAnalysisRepository,
+    private readonly blockedIpRepository: BlockedIpRepository
   ) {}
 
   getIpStatistics() {
@@ -22,5 +24,10 @@ export class MonitoringService {
 
   async listAnalyses() {
     return this.analysisRepository.findAll();
+  }
+
+  // storico permanente dei blocchi (dal database), anche di quelli già scaduti
+  async listBlockedIps() {
+    return this.blockedIpRepository.findAll();
   }
 }

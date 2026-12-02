@@ -1,8 +1,10 @@
+import "dotenv/config"; // legge le credenziali del client dal file .env
 import fs from "fs";
 import csv from "csv-parser";
 import axios from "axios";
 
-const API_URL = "http://localhost:3000/api/detection";
+const BASE_URL = process.env.SIMULATOR_BASE_URL ?? "http://localhost:3000";
+const API_URL = `${BASE_URL}/api/detection`;
 
 const FILES = ["trafficDatasets/dos.csv"];
 
@@ -83,7 +85,23 @@ function readTrafficFile(filePath: string): Promise<any[]> {
     });
 }
 
+/**
+ * Il simulatore si comporta come il client reale (ad esempio il proxy del sito):
+ * prima si autentica come utente USER, poi invia ogni campione con il token nell'header Authorization.
+ */
+async function login(): Promise<string> {
+    const username = process.env.PROXY_USERNAME;
+    const password = process.env.PROXY_PASSWORD;
+    if (!username || !password) {
+        throw new Error("Impostare PROXY_USERNAME e PROXY_PASSWORD nel file .env");
+    }
+    const response = await axios.post(`${BASE_URL}/api/auth/login`, { username, password });
+    return response.data.token;
+}
+
 async function runSimulation() {
+    const token = await login();
+    const headers = { Authorization: `Bearer ${token}` };
     let requestNumber = 1;
 
     for (const filePath of FILES) {
@@ -97,7 +115,7 @@ async function runSimulation() {
 
             try {
                 const response =
-                    await axios.post(API_URL, requestBody);
+                    await axios.post(API_URL, requestBody, { headers });
 
                 console.log("Richiesta", requestNumber);
                 console.log("File:", filePath);
@@ -124,4 +142,6 @@ async function runSimulation() {
     console.log("Simulazione completata");
 }
 
-runSimulation();
+runSimulation().catch((error: any) => {
+    console.error("Simulazione interrotta:", error.response?.data ?? error.message);
+});

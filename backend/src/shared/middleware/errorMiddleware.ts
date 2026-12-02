@@ -14,7 +14,9 @@ export default function errorMiddleware(
   next: NextFunction
 ) {
   if (err instanceof AppError) {
-    res.status(err.statusCode).json({ error: err.message });
+    res.status(err.statusCode).json(
+      err.details ? { error: err.message, details: err.details } : { error: err.message }
+    );
     return;
   }
 

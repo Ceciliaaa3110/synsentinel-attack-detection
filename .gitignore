@@ -9,3 +9,6 @@ node_modules/
 backend/.env
 backend/database.sqlite
 backend/dist/
+
+# chiavi RSA per i token JWT: la chiave privata non va mai pubblicata
+backend/keys/

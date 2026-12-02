@@ -11,6 +11,7 @@ const TrafficAnalysis = sequelize.define("TrafficAnalysis", {
   synPacketsCount: { type: DataTypes.INTEGER, allowNull: false },
   classification: { type: DataTypes.STRING, allowNull: false },
   decision: { type: DataTypes.STRING, allowNull: false },
+  reportedBy: { type: DataTypes.STRING, allowNull: true }, // utente (client) che ha inviato il campione
 });
 
 export default TrafficAnalysis;

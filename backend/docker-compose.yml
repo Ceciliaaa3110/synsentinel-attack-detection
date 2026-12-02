@@ -6,12 +6,16 @@ services:
       - "3000:3000"
     env_file:
       - .env
+    volumes:
+      - ./keys:/app/keys:ro
 
-  # services è la sezioneche  apre l'elenco dei container da usare.
+  # services è la sezione che apre l'elenco dei container da usare.
   # Il progetto prevede un solo container: quello del backend.
-  # Nello specifico il backend viene definito come unico servizio, con le seguenti caratteristiche: 
+  # Nello specifico il backend viene definito come unico servizio, con le seguenti caratteristiche:
   # - deve essere costruito da Docker Compose seguendo le specifiche indicate dal Dockerfile presente nella cartella corrente (.)
   # - deve avere nome "project_pa_backend"
-  # - la porta del computer deve essere collegata alla stessa del container (3000:3000): la richiesta inviata di forma localhost:3000 
+  # - la porta del computer deve essere collegata alla stessa del container (3000:3000): la richiesta inviata di forma localhost:3000
   #   viene quindi inoltrata al backend in esecuzione nel container
   # - deve leggere il file .env e caricare automaticamente tutte le variabili d'ambiente necessarie all'applicazione
+  # - la cartella keys (chiavi RSA per i token JWT) viene montata in sola lettura invece di essere copiata nell'immagine:
+  #   la chiave privata non finisce mai dentro l'immagine Docker
