@@ -8,15 +8,23 @@ import { AppError } from "../shared/errors/AppError";
 /**
  * Crea un nuovo amministratore. Va eseguito sul server, ad esempio:
  *   docker compose exec backend npm run create-admin -- mario
- * La password viene letta dalla variabile NEW_ADMIN_PASSWORD oppure, se assente,
- * dal secondo argomento (sconsigliato: resta nella cronologia della shell).
+ * La password viene letta solo dalla variabile NEW_ADMIN_PASSWORD e mai dagli argomenti del comando:
+ * scritta nel comando finirebbe sullo schermo, nella cronologia della shell e nell'elenco dei processi.
  */
 async function main() {
-  const [username, passwordArg] = process.argv.slice(2);
-  const password = process.env.NEW_ADMIN_PASSWORD ?? passwordArg;
+  const args = process.argv.slice(2);
+  const username = args[0];
+  const password = process.env.NEW_ADMIN_PASSWORD;
 
-  if (!username || !password) {
-    console.error("Uso: npm run create-admin -- <username>   (password in NEW_ADMIN_PASSWORD)");
+  if (args.length !== 1 || !username) {
+    console.error("Uso: npm run create-admin -- <username>");
+    console.error("La password non va scritta nel comando: va impostata nella variabile NEW_ADMIN_PASSWORD.");
+    process.exit(1);
+  }
+  if (!password) {
+    console.error("Variabile NEW_ADMIN_PASSWORD mancante. Impostarla senza mostrarla con:");
+    console.error("  read -s NEW_ADMIN_PASSWORD && export NEW_ADMIN_PASSWORD");
+    console.error("e, con Docker, passarla al container con: docker compose exec -e NEW_ADMIN_PASSWORD backend ...");
     process.exit(1);
   }
 

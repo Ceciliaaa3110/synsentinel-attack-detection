@@ -282,7 +282,7 @@ read -s NEW_ADMIN_PASSWORD && export NEW_ADMIN_PASSWORD   # la password non vien
 docker compose exec -e NEW_ADMIN_PASSWORD backend npm run create-admin -- tecnico2
 ```
 
-Entrambi usano `AdminAccountService`, che applica gli stessi requisiti delle altre password e rifiuta gli username già in uso. Il servizio non è collegato a nessuna rotta.
+La password viene passata solo tramite la variabile `NEW_ADMIN_PASSWORD`: lo script rifiuta una password scritta nel comando. Entrambi usano `AdminAccountService`, che applica gli stessi requisiti delle altre password e rifiuta gli username già in uso. Il servizio non è collegato a nessuna rotta.
 
 La scelta segue l'approccio di strumenti diffusi come Django, il cui comando `createsuperuser` si lancia sul server: per creare un amministratore serve l'accesso al server, non basta un token. Così chi riuscisse a rubare il token di un amministratore non potrebbe crearsi altri account amministrativi e restare nel sistema dopo il cambio della password. In un'organizzazione con molti tecnici si potrebbe aggiungere una gestione degli amministratori via API, ma solo con ulteriori protezioni (registro delle operazioni, autenticazione a due fattori, un ruolo superiore): per lo scenario del progetto, con uno o due tecnici, sarebbe sproporzionato.
 
@@ -543,7 +543,7 @@ Il file `seedUsers.ts` (comando `npm run seed`) inizializza il database `databas
 
 Il file `trafficSimulator.ts` (comando `npm run simulate`) genera il traffico di rete simulato: si autentica come utente USER e invia i campioni con il proprio token.
 
-Il file `createAdmin.ts` (comando `npm run create-admin -- <username>`, password in `NEW_ADMIN_PASSWORD`) crea un ulteriore amministratore; va eseguito sul server, ad esempio con `docker compose exec`.
+Il file `createAdmin.ts` (comando `npm run create-admin -- <username>`) crea un ulteriore amministratore; va eseguito sul server, ad esempio con `docker compose exec`. La password si legge solo dalla variabile `NEW_ADMIN_PASSWORD` e non viene mai accettata come argomento del comando, dove resterebbe visibile sullo schermo, nella cronologia del terminale e nell'elenco dei processi.
 
 Il file `generateKeys.ts` (comando `npm run keys`) genera la coppia di chiavi RSA; non sovrascrive chiavi esistenti, salvo con `npm run keys -- --force`, che invalida i token già emessi.
 
