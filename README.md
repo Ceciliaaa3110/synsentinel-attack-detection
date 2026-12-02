@@ -595,6 +595,10 @@ I campioni di riferimento sono raccolti in `tests/scenario.ts` e riproducono lo 
 - **AdminAccountService**: amministratore creato con ruolo ADMIN e salvato solo come hash; stessi requisiti sulle password (`400`); `409` per username già in uso.
 - **UserService**: utente creato con ruolo USER, salvato solo come hash e restituito senza password; `400` con l'elenco dei requisiti mancanti; `409` per username già in uso.
 
+L'immagine seguente mostra l'esecuzione completa: 12 suite e 58 test superati.
+
+![Test JEST](diagrammi/EsecuzionetestJest.png)
+
 ### Test API
 
 Le API si testano con **Postman**, usando la collection `SynSentinel.postman_collection.json` e l'environment `SynSentinel.postman_environment.json`. Ogni richiesta contiene un test automatico sul codice di stato atteso, quindi l'intera collection si può eseguire con il Collection Runner.

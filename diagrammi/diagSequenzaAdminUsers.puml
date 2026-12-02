@@ -33,6 +33,8 @@ else Token valido
         else Credenziali conformi
             Service -> Repo : findByUsername(username)
             Repo -> DB : SELECT user
+            DB --> Repo : user (o nessuno)
+            Repo --> Service : user (o nessuno)
             alt Username già in uso
                 Service --> Controller : AppError 409
                 Controller --> Admin : 409 Conflict

@@ -12,20 +12,32 @@ database "SQLite\nUsers" as DB
 Client -> Route : POST /api/auth/login\nusername, password
 Route -> Controller : login(req, res)
 Controller -> Service : login(username, password)
-Service -> Repo : findByUsername(username)
-Repo -> DB : SELECT user
-DB --> Repo : user
-Repo --> Service : user
-Service -> Hasher : compare(password, hash)
-Hasher --> Service : esito
 
-alt Credenziali valide
-    Service -> Service : firma JWT con chiave privata (RS256)
-    Service --> Controller : JWT token
-    Controller --> Client : 200 OK + token
-else Credenziali non valide
-    Service --> Controller : throw AppError 401 "Credenziali non valide"
-    Controller --> Client : 401 Unauthorized (tramite errorMiddleware)
+alt Username o password mancanti
+    Service --> Controller : throw AppError 400
+    Controller --> Client : 400 Bad Request (tramite errorMiddleware)
+else Campi presenti
+    Service -> Repo : findByUsername(username)
+    Repo -> DB : SELECT user
+    DB --> Repo : user (o nessuno)
+    Repo --> Service : user (o nessuno)
+
+    alt Utente inesistente
+        Service --> Controller : throw AppError 401 "Credenziali non valide"
+        Controller --> Client : 401 Unauthorized (tramite errorMiddleware)
+    else Utente trovato
+        Service -> Hasher : compare(password, hash)
+        Hasher --> Service : esito
+
+        alt Password corretta
+            Service -> Service : firma JWT con chiave privata (RS256)
+            Service --> Controller : JWT token
+            Controller --> Client : 200 OK + token
+        else Password errata
+            Service --> Controller : throw AppError 401 "Credenziali non valide"
+            Controller --> Client : 401 Unauthorized (tramite errorMiddleware)
+        end
+    end
 end
 
 @enduml

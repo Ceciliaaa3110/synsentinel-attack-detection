@@ -32,7 +32,7 @@ Role -> Validation : valida campi richiesta
 
 alt Campi mancanti o non validi
     Validation --> Client : 400 Campi mancanti o Valori non validi
-else Campi presenti
+else Campi validi
     Validation -> Controller : next()
     Controller -> Service : analyze(data, username del client)
 
@@ -57,12 +57,13 @@ else Campi presenti
         Service -> Decision : decide(classification, episodi recenti)
         Decision --> Service : decision
 
-        Service -> AnalysisRepo : save(data, classification, decision)
+        Service -> AnalysisRepo : save(data, classification, decision, username del client)
         AnalysisRepo -> DB : INSERT TrafficAnalyses
         DB --> AnalysisRepo : OK
 
-        alt decision == TEMP_BLOCK
+        opt decision == TEMP_BLOCK
             Service -> Cache : block(sourceIp, classification, now, minutes)
+            Cache --> Service : blockedUntil
             Service -> BlockedRepo : save(sourceIp, reason)
             BlockedRepo -> DB : INSERT BlockedIps
             DB --> BlockedRepo : OK
@@ -73,7 +74,7 @@ else Campi presenti
         Controller --> errorMiddleware : next(error)
         errorMiddleware --> Client : HTTP 500
         else Analisi completata
-        Service --> Controller : classification + decision
+        Service --> Controller : classification + decision\n(+ blockedUntil se bloccato)
         Controller --> Client : 200 OK + JSON response
     end
 end
