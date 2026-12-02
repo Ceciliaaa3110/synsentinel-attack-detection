@@ -6,6 +6,7 @@ participant "adminRoutes" as Route
 participant "authMiddleware" as Auth
 participant "roleMiddleware" as Role
 participant "AdminController" as Controller
+participant "MonitoringService" as Service
 participant "TrafficAnalysisRepository" as Repo
 database "SQLite\nTrafficAnalyses" as DB
 
@@ -22,10 +23,12 @@ else Token valido
         Role --> Admin : 403 Permessi insufficienti
     else Ruolo ADMIN
         Role -> Controller : next()
-        Controller -> Repo : findAll()
+        Controller -> Service : listAnalyses()
+        Service -> Repo : findAll()
         Repo -> DB : SELECT TrafficAnalyses
         DB --> Repo : lista analisi
-        Repo --> Controller : lista analisi
+        Repo --> Service : lista analisi
+        Service --> Controller : lista analisi
         Controller --> Admin : 200 OK + analisi
     end
 end

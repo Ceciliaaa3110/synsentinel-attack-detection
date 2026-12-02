@@ -6,8 +6,8 @@ participant "adminRoutes" as Route
 participant "authMiddleware" as Auth
 participant "roleMiddleware" as Role
 participant "AdminController" as Controller
-participant "AdminService" as Service
-participant "CacheManagerService" as Cache
+participant "MonitoringService" as Service
+participant "IpStateStore" as Cache
 
 Admin -> Route : DELETE /api/admin/cache\nBearer Token
 Route -> Auth : verifica JWT
@@ -22,7 +22,7 @@ else Token valido
         Role --> Admin : 403 Permessi insufficienti
     else Ruolo ADMIN
         Role -> Controller : next()
-        Controller -> Service : clearCache()
+        Controller -> Service : clearIpStates()
         Service -> Cache : clear()
         Cache --> Service : cache svuotata
         Service --> Controller : OK

@@ -1,4 +1,4 @@
-import validationMiddleware from "../middleware/validationMiddleware";
+import validationMiddleware from "../shared/middleware/validationMiddleware";
 
 describe("validationMiddleware", () => {
   let req: any;

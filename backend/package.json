@@ -8,7 +8,8 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "simulate": "ts-node src/client/trafficSimulator.ts",
-    "test": "jest"
+    "test": "jest",
+    "seed": "ts-node src/seed/seedUsers.ts"
   },
   "keywords": [],
   "author": "",

@@ -20,8 +20,8 @@ alt Credenziali valide
     Service --> Controller : JWT token
     Controller --> Client : 200 OK + token
 else Credenziali non valide
-    Service --> Controller : throw Error("Credenziali non valide")
-    Controller --> Client : errore autenticazione
+    Service --> Controller : throw AppError 401 "Credenziali non valide"
+    Controller --> Client : 401 Unauthorized (tramite errorMiddleware)
 end
 
 @enduml

@@ -1,23 +1,24 @@
-import "dotenv/config"; // per eseguire il pacchetto dotenv
-import app from "./app"; // per importare l'app Express
-import sequelize from "./config/database"; // per preparare la connesione con database SQLite
-
-// definizione della porta sulla quale il server deve rimanere in ascolto
-const PORT = 3000;
+import "dotenv/config"; // carica le variabili del file .env prima di tutto il resto
+import { loadConfig } from "./config/env";
+import sequelize from "./config/database";
+import { createContainer } from "./container";
+import { createApp } from "./app";
 
 /**
- * l'istanza Sequelize sincronizza i modelli definiti dall'applicazione (User, TrafficAnalysis, BlockedIP) con il database.
- * Se la connessione viene eseguita correttamente, l'app Express viene avviata e il server viene. posto in ascolto sulla porta stabilita.
- * In caso di errore, tale errore viene stampato sul terminale. 
+ * Punto di avvio: legge la configurazione, prepara il database, collega le dipendenze e avvia il server.
  */
+async function start() {
+  const config = loadConfig();
 
-sequelize.sync()
-  .then(() => {
-    app.listen(PORT, () => {
-    console.log(`Server avviato sulla porta ${PORT}`);  
-    });
-  })
-    .catch(err => {
-      console.error("Erroe durante la connesione al database, err");
+  await sequelize.sync();
 
-    });
+  const app = createApp(createContainer(config));
+  app.listen(config.port, () => {
+    console.log(`Server avviato sulla porta ${config.port}`);
+  });
+}
+
+start().catch((err) => {
+  console.error("Errore durante l'avvio del server:", err);
+  process.exit(1);
+});

@@ -6,7 +6,8 @@ participant "adminRoutes" as Route
 participant "authMiddleware" as Auth
 participant "roleMiddleware" as Role
 participant "AdminController" as Controller
-participant "CacheManagerService" as Cache
+participant "MonitoringService" as Service
+participant "IpStateStore" as Cache
 
 Admin -> Route : GET /api/admin/statistics\nBearer Token
 Route -> Auth : verifica JWT
@@ -21,8 +22,10 @@ else Token valido
         Role --> Admin : 403 Permessi insufficienti
     else Ruolo ADMIN
         Role -> Controller : next()
-        Controller -> Cache : getAllStatistics()
-        Cache --> Controller : statistiche cache
+        Controller -> Service : getIpStatistics()
+        Service -> Cache : getAll()
+        Cache --> Service : stato degli IP
+        Service --> Controller : statistiche
         Controller --> Admin : 200 OK + statistiche
     end
 end

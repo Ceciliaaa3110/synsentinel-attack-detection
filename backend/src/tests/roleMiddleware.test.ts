@@ -1,4 +1,4 @@
-import roleMiddleware from "../middleware/roleMiddleware";
+import roleMiddleware from "../shared/middleware/roleMiddleware";
 
 describe("roleMiddleware", () => {
   let req: any;

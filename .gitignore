@@ -5,3 +5,7 @@ backend/node_modules/
 node_modules/
 
 .DS_Store
+# configurazione locale e dati generati: non vanno nel repository
+backend/.env
+backend/database.sqlite
+backend/dist/

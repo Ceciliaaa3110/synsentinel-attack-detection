@@ -12,14 +12,14 @@ Nello specifico, sono state selezionate quattro features:
 - **bytes**, ovvero la quantità totale di bytes trasmessi nella comunicazione tra client (host) e service;
 - **synPacketsCount**, cioè l numero di pacchetti TCP che possiedono la flag SYN, che costituisce una caratteristica rilevante nell'osservazione del traffico di rete, per individuare attacchi SYN Flood;
 
-Nello specifico, il backend riceve le richieste tramite API REST sviluppate con Node.js, Express e TypeScript, quindi verifica autenticazione e autorizzazione mediante token JWT, e poi valida i dati ricevuti e avvia la pipeline di elaborazione.
+Nello specifico, il backend riceve le richieste tramite API REST sviluppate con Node.js, Express e TypeScript, verifica autenticazione e autorizzazione mediante token JWT per le rotte riservate, valida i dati ricevuti e avvia la pipeline di elaborazione.
 
 Il traffico viene classificato tramite un approccio rule-based, basato su regole e soglie predefinite, distinguendo tra:
 - traffico benigno
 - attacchi DoS
 - tentativi di Brute Force
 
-Sulla base della classificazione ottenuta, il sistema produce una decisione operativa tra: consentire la richiesta, generare un avviso o applicare un blocco temporaneo oppure uno permanente.
+Sulla base della classificazione ottenuta, il sistema produce una decisione operativa tra: consentire la richiesta, generare un avviso o applicare un blocco temporaneo all'IP sorgente.
 
 Il sistema include inoltre una componente di persistenza dei dati basata sull'utilizzo di database relazionale esterno, interfacciato mediante Sequelize, così da memorizzare le analisi effettuate e mantenere uno storico delle richieste analizzate.
 
@@ -51,7 +51,7 @@ Prima di analizzare nel dettaglio il funzioanamento delle singole rotte mediante
 | Metodo | Endpoint | Descrizione | Autenticazione | Gestore richiesta HTTP |
 |--------|----------|------------|-------------|----------------|
 | `POST` | `/api/auth/login` | Verifica le credenziali dell'utente e genera un token JWT | No | AuthController |
-| `POST` | `/api/detection` | Riceve i dati di traffico e ne restituisce la classificazione e la decisone | No | detectionController |
+| `POST` | `/api/detection` | Riceve i dati di traffico e ne restituisce la classificazione e la decisone | No | DetectionController |
 | `GET` | `/api/admin/statistics` | Restituisce il numero di richieste e l'eventuale stato di blocco temporaneo associato a ciascun Ip monitorato presente in cache | JWT | AdminController |
 | `GET` | `/api/admin/analysis` | Restituisce l'elenco delle analisi di traffico memorizzate nel database | JWT | AdminController |
 | `DELETE` | `/api/admin/cache` | Svuota la cache del sistema | JWT | AdminController |
@@ -233,6 +233,35 @@ Il flusso di esecuzione della rotta è il seguente:
 - L'`AdminController`, quindi, invia al client una risposta `HTTP 200 OK` contenente il messaggio `"Cache svuotata"`
 
 
+## Architettura
+
+Il codice è organizzato **per modulo funzionale** (auth, detection, admin) e, all'interno di ogni modulo, **per livello** (routes, controller, service, repository, model).
+
+```
+backend/src/
+├── config/                 configurazione (env.ts, database.ts)
+├── shared/
+│   ├── errors/             AppError: errori applicativi con codice HTTP
+│   └── middleware/         auth, role, validation, notFound, error
+├── modules/
+│   ├── auth/               login: Role, User, UserRepository, AuthService, controller, routes
+│   ├── detection/
+│   │   ├── classifiers/    Classifier (interfaccia), RuleBasedClassifier
+│   │   ├── policy/         DecisionPolicy: classificazione -> decisione
+│   │   ├── store/          IpStateStore: stato degli IP in memoria
+│   │   └── ...             modelli, repository, DetectionService, MonitoringService, controller, routes
+│   └── admin/              solo controller e routes: espone MonitoringService ai soli ADMIN
+├── container.ts            composition root: crea gli oggetti e collega le dipendenze
+├── app.ts                  crea l'app Express e monta i router
+└── server.ts               legge la configurazione e avvia il server
+```
+
+Regole seguite:
+- **le dipendenze vanno in una sola direzione**: routes -> middleware -> controller -> service -> repository -> model;
+- **un modulo usa i servizi pubblici di un altro modulo, mai i suoi repository o il suo store**: ad esempio admin usa `MonitoringService`, non `IpStateStore` o `TrafficAnalysisRepository`;
+- **le dipendenze vengono passate nel costruttore** e create in un unico punto (`container.ts`);
+- **gli errori previsti** (dati mancanti, credenziali errate, ...) sono `AppError` con il proprio codice HTTP; tutti gli altri diventano `500` con un messaggio generico.
+
 ## Design Pattern utilizzati
 
 Il progetto adotta diversi pattern software al fine di garantire separazione delle responsabilità, facilità di manutenzione ed estendibilità del codice:
@@ -267,10 +296,10 @@ Il progetto adotta diversi pattern software al fine di garantire separazione del
   - rilevamento degli attacchi (detection)
      in quanto il `DetectionService.ts` delega le operazioni di persistenza ai repository `TrafficAnalysisRepository.ts` e `BlockedIpRepository.ts`, che utilizzano i rispettivi modelli Sequelize per eseguire le operazioni di lettura e scrittura sul database
 
-  - attuazione della rotta amministrativa `/api/admin/analysis`
-     in quanto l'`AdminService.ts`, per effettuare l'osservazione dello storico del traffico, richiama delega il metodo `TrafficAnalysisRepository.findAll()` che utilizza il modello Sequelize per recuperare tutti i record presenti nel database
+  - consultazione dello storico (`/api/admin/analysis`)
+     in quanto l'`AdminController.ts` chiama `MonitoringService.listAnalyses()`, che delega la lettura a `TrafficAnalysisRepository.findAll()`.
 
-     Per quanto riguarda le altre due rotte amministrative, `/api/admin/statistics` e `/api/admin/cache`, l'`AdminService.ts` non chiama alcun repository poichè le statistiche e l'operazione di svuotamento della cache vengono eseguite direttamente chiamando rispettivamente `CacheManagerService.getAllStatistics()` e `CacheManagerService.clear()`.
+     Le rotte `/api/admin/statistics` e `/api/admin/cache` non usano repository: `MonitoringService` legge e svuota lo stato in memoria degli IP tramite `IpStateStore`.
 
 - **Strategy Pattern**
   Lo Strategy Pattern è stato utilizzato **per separare la logica di classificazione del traffico di rete dalla logica applicativa**, qualora in futuro si necessitasse di introdurre un nuovo algoritmo di classificazione: nello specifico, basterebbe solo creare una nuova classe che sia in grado di implementare l'interfaccia `Classifier.ts`, evitando di intaccare il codice relativo al `DetectionService.ts`.
@@ -279,7 +308,14 @@ Il progetto adotta diversi pattern software al fine di garantire separazione del
 
   L'implementazione concreta del metodo è attuata dalla classe `RuledBasedClassifier.ts`, che produce la classificazione del traffico in termini di `BENIGN`, `DOS` e `BRUTE_FORCE`.
 
-  Il `DetectionService.ts` utilizza quindi un oggetto che implementa l'interfaccia `Classifier.ts`, ichiamando il relativo metodo `classify(data)` per ottenere la classificazione del traffico.
+  Il `DetectionService.ts` riceve nel costruttore un oggetto di tipo `Classifier` e ne chiama il metodo `classify(sample)`, senza sapere quale implementazione sta usando. La scelta dell'implementazione avviene in `container.ts`: per adottare un nuovo algoritmo basta creare la nuova classe e cambiare una sola riga del container.
+
+- **Dependency Injection**
+  Servizi, controller e repository sono classi che ricevono le proprie dipendenze nel costruttore, invece di importare istanze già create. Gli oggetti vengono creati e collegati in un unico punto, `container.ts` (composition root).
+  In questo modo:
+  - lo Strategy Pattern funziona davvero, perché il classificatore è scelto dall'esterno;
+  - i servizi si possono testare con Jest sostituendo repository e classificatore con versioni finte, senza database (vedi `DetectionService.test.ts`);
+  - la configurazione (chiave JWT, durata del token, porta) arriva da `config/env.ts` e non è sparsa nel codice.
 
 
 
@@ -303,27 +339,36 @@ git clone https://github.com/Ceciliaaa3110/Project_PA.git
 ```
 2. entrare nella cartella del progetto
 ```bash
-cd Projeect_PA
+cd Project_PA
 ```
 3. entrare nella cartella del backend, per raggiungere il file `docker-compose.yml`
 ```bash
 cd backend
 ```
-4. generare l'immagine docker dell'applicazione, ricostruendola senza usare la cache
+4. creare il file `.env` a partire dal modello e inserire una chiave segreta in `JWT_SECRET`
+```bash
+cp .env.example .env
+```
+5. generare l'immagine docker dell'applicazione, ricostruendola senza usare la cache
 
 ```bash
 docker compose build --no-cache
 ```
-5. avvio dei servizi definiti nel file `docker-compose.yml`
+6. avvio dei servizi definiti nel file `docker-compose.yml`
 ```bash
 docker compose up
 ```
 
-6. aprire un secondo terminale, posizionandosi nella cartella `backend`, per poi eseguire il simulatore di traffico
+7. al primo avvio, in un secondo terminale, creare l'utente amministratore
+```bash
+docker compose exec backend npm run seed
+```
+
+8. sempre dalla cartella `backend`, eseguire il simulatore di traffico
 ```bash
 npm run simulate
 ```
-7. aprire **Postman** e importare la collection `Project_collection.json`: da Postman è possibile inviare le richieste agli endpoint dell'applicazione.
+9. aprire **Postman** e importare la collection `Project_collection.json`: da Postman è possibile inviare le richieste agli endpoint dell'applicazione.
 
 
 
@@ -331,11 +376,19 @@ npm run simulate
 
 ## Configurazione
 
-Il file `.env` contiene la variabile d'ambiente `JWT_SECRET` utilizzata come chiave segreta per la firma e la verifica dei token JWT durante il processo di autenticazione.
+Le variabili d'ambiente sono lette e validate in `src/config/env.ts`. Il file `.env.example` elenca tutte le variabili; il file `.env` con i valori reali **non va pubblicato** ed è escluso dal repository tramite `.gitignore`.
+
+| Variabile | Obbligatoria | Default | Uso |
+|---|---|---|---|
+| `JWT_SECRET` | sì | – | chiave per firmare e verificare i token JWT; senza di essa il server non si avvia |
+| `JWT_EXPIRES_IN` | no | `1h` | durata dei token |
+| `PORT` | no | `3000` | porta del server |
+| `DB_STORAGE` | no | `database.sqlite` | percorso del database SQLite |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | no | `admin`, `admin123` | credenziali dell'amministratore creato da `npm run seed` |
 
 Il file `docker-compose.yml` definisce i servizi Docker necessari all'esecuzione del progetto e ne automatizza l'avvio
 
-Il file `seedUsers.ts` inizializza il database `database.sqlite` creando, in caso di assenza, un utente amministratore con password memorizzata come hash generato con bcrypt.
+Il file `seedUsers.ts` (comando `npm run seed`) inizializza il database `database.sqlite` creando, in caso di assenza, un utente amministratore con password memorizzata come hash generato con bcrypt.
 
 Il file `TrafficSimulator.ts` genera il traffico di rete simulato.
 
@@ -346,9 +399,11 @@ Il file `Project_PA.postman_environment.json` contiene le variabili utilizzate d
 
 ## Test
 
-### Test middleware con JEST
+### Test con JEST
 
-I middleware scelti per questa tipologia di testing sono i seguenti:
+I test si eseguono dalla cartella `backend` con `npm test`.
+
+**Middleware**
 
 - **validationMiddleware**
   è il middleware che si occupa di controllare che la richiesta inviata alla rotta `/api/detection` contenga tutti i campi necessari: `sourceIP`, `packets`, `bytes`, e `synPacketsCount`.
@@ -362,13 +417,17 @@ I middleware scelti per questa tipologia di testing sono i seguenti:
   - la richiesta di un utente con ruolo compatibile possa essere elaborata
   - la richiesta di utente non autorizzato venga interrotta e si associata alla restituzione di un errore HTTP `403 Forbidden`.
 
-L'immagine seguente mostra il superamento di entrambe le suite di test implementate, per un totale di quattro test superati.
+- **errorMiddleware**
+  I test garantiscono che un `AppError` venga tradotto nel proprio codice HTTP (ad esempio `401`) e che un errore imprevisto produca un `500` con messaggio generico.
 
-![Test JEST](diagrammi/EsecuzionetestJest.png)
+**Servizi** (con dipendenze finte, senza database)
+
+- **DetectionService**: traffico benigno consentito, DoS bloccato temporaneamente e salvato nello storico, IP già bloccato servito dalla cache senza nuova analisi.
+- **AuthService**: token JWT con id, username e ruolo per credenziali corrette; `401` per password errata o utente inesistente; `400` per campi mancanti.
 
 ### Test API
 
-Le API sono state testate manualmente tramite **Postman**, utilizzando la collection `ProjectPA.postman_collection.json` contenente tutte le rotte implementate dal sistema.
+Le API sono state testate manualmente tramite **Postman**, utilizzando la collection `Project_collection.json` contenente tutte le rotte implementate dal sistema.
 
 Sono stati verificati sia i casi di successo, che quelli di errore per le operazioni di autenticazione, rilevamento del traffico, consultazione delle statistiche, recupero dello storico delle analisi, e pulizia della cache.
 

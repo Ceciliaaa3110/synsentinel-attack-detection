@@ -1,40 +1,31 @@
 import express from "express";
-import detectionRoutes from "./detection/detectionRoutes";
-import adminRoutes from "./admin/adminRoutes";
-import authRoutes from "./auth/authRoutes";
-import errorMiddleware from "./middleware/errorMiddleware";
-
-// creazione dell'istanza dell'applicazione Express
-const app = express();
-
-// Express registra il middleware che per leggere il body JSON delle richieste HTTP che gli arrivano
-app.use(express.json());
+import type { Container } from "./container";
+import { createAuthRouter } from "./modules/auth/authRoutes";
+import { createDetectionRouter } from "./modules/detection/detectionRoutes";
+import { createAdminRouter } from "./modules/admin/adminRoutes";
+import notFoundMiddleware from "./shared/middleware/notFoundMiddleware";
+import errorMiddleware from "./shared/middleware/errorMiddleware";
 
 /**
- * Express registra i router (che contengono le varie rotte, categorizzate) dell'applicazione con il prefisso /api.
- * Poi costruisce l'endpoint associato alla richeista HTTP arrivatagli
- * unendo:
- *   prefisso /api + percorso singola rotta (es. /auth/login) = POST /api/auth/login
+ * Crea l'applicazione Express a partire dal container delle dipendenze.
+ * Ogni modulo ha il proprio prefisso, quindi i percorsi completi restano:
+ *   POST   /api/auth/login
+ *   POST   /api/detection
+ *   GET    /api/admin/statistics
+ *   GET    /api/admin/analysis
+ *   DELETE /api/admin/cache
  */
+export function createApp(container: Container) {
+  const app = express();
 
-app.use("/api", adminRoutes);
+  app.use(express.json());
 
-app.use("/api", detectionRoutes);
+  app.use("/api/auth", createAuthRouter(container.authController));
+  app.use("/api/detection", createDetectionRouter(container.detectionController));
+  app.use("/api/admin", createAdminRouter(container.adminController, container.authMiddleware));
 
-app.use("/api", authRoutes);
+  app.use(notFoundMiddleware); // rotte inesistenti -> 404 JSON
+  app.use(errorMiddleware);    // deve essere registrato per ultimo
 
-
-// Express registra il middleware globale per il rilevamento e la gestione degli errori
-app.use(errorMiddleware);
-
-// Express esporta l'istanza dell'applicazione, per permettergli di essere importata e avviata nel file server.ts
-export default app;
-
-/**
- * Express si occupa quindi di:
- * - ricevere le richieste HTTP
- * - individuare la rotta corretta
- * - eseguire i middleware
- * - chiamare i controller (che a loro volta implementano i servizi che possono o meno servirsi dei repository)
- * - mettere a disposizione delle tipologie di interfacce 
- */
+  return app;
+}

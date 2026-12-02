@@ -6,9 +6,9 @@ participant "detectionRoutes" as Route
 participant "validationMiddleware" as Validation
 participant "DetectionController" as Controller
 participant "DetectionService" as Service
-participant "CacheManagerService" as Cache
-participant "RuleBasedClassifier" as Classifier
-participant "DecisionService" as Decision
+participant "IpStateStore" as Cache
+participant "Classifier\n(RuleBasedClassifier)" as Classifier
+participant "DecisionPolicy" as Decision
 participant "TrafficAnalysisRepository" as AnalysisRepo
 participant "BlockedIpRepository" as BlockedRepo
 participant "errorMiddleware" as errorMiddleware
@@ -32,7 +32,7 @@ else Campi presenti
         Controller --> Client : 200 OK + response
     else IP non bloccato
         Cache --> Service : false
-        Service -> Cache : updateRequestCount(sourceIp)
+        Service -> Cache : incrementRequestCount(sourceIp)
 
         Service -> Classifier : classify(data)
         Classifier --> Service : classification
@@ -45,7 +45,7 @@ else Campi presenti
         DB --> AnalysisRepo : OK
 
         alt decision == TEMP_BLOCK
-            Service -> Cache : blockTemporarily(sourceIp)
+            Service -> Cache : blockTemporarily(sourceIp, minutes)
             Service -> BlockedRepo : save(sourceIp, reason)
             BlockedRepo -> DB : INSERT BlockedIps
             DB --> BlockedRepo : OK
