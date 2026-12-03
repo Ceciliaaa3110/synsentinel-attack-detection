@@ -35,10 +35,10 @@ function loadSamples(filePath: string): SimulatedSample[] {
 }
 
 async function login(): Promise<string> {
-  const username = process.env.PROXY_USERNAME;
-  const password = process.env.PROXY_PASSWORD;
+  const username = process.env.SENSOR_USERNAME;
+  const password = process.env.SENSOR_PASSWORD;
   if (!username || !password) {
-    throw new Error("Impostare PROXY_USERNAME e PROXY_PASSWORD nel file .env");
+    throw new Error("Impostare SENSOR_USERNAME e SENSOR_PASSWORD nel file .env");
   }
   const response = await axios.post(`${BASE_URL}/api/auth/login`, { username, password });
   return response.data.token;

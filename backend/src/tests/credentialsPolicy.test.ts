@@ -1,7 +1,7 @@
 import { validatePassword, validateUsername } from "../modules/auth/credentialsPolicy";
 
 describe("credentialsPolicy", () => {
-  test.each(["proxy2026", "admin123", "Negozio.Fermo-1"])("password valida: %s", (password: string) => {
+  test.each(["sensore2026", "admin123", "Negozio.Fermo-1"])("password valida: %s", (password: string) => {
     expect(validatePassword(password)).toEqual([]);
   });
 
@@ -30,7 +30,7 @@ describe("credentialsPolicy", () => {
     expect(validatePassword("abc")).toEqual(["password: almeno 8 caratteri", "password: almeno un numero"]);
   });
 
-  test.each(["proxy", "sensore_01", "negozio.fermo"])("username valido: %s", (username: string) => {
+  test.each(["sensore01", "sensore_01", "negozio.fermo"])("username valido: %s", (username: string) => {
     expect(validateUsername(username)).toEqual([]);
   });
 

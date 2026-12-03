@@ -9,7 +9,7 @@ import { AdminAccountService } from "../modules/auth/AdminAccountService";
  * Inizializza il database con gli utenti di partenza, se non esistono già:
  * - il primo amministratore (ADMIN_USERNAME / ADMIN_PASSWORD, di default admin / admin123);
  * - facoltativamente l'utente SENSOR del client che invia il traffico, ad esempio un sensore di rete o il simulatore
- *   (PROXY_USERNAME / PROXY_PASSWORD).
+ *   (SENSOR_USERNAME / SENSOR_PASSWORD).
  * Gli amministratori successivi si creano con "npm run create-admin".
  * Tutte le password devono rispettare i requisiti di credentialsPolicy.
  */
@@ -29,14 +29,14 @@ async function seed() {
     console.log(`Amministratore ${adminUsername} creato`);
   }
 
-  const proxyUsername = process.env.PROXY_USERNAME;
-  const proxyPassword = process.env.PROXY_PASSWORD;
-  if (proxyUsername && proxyPassword) {
-    if (await userRepository.findByUsername(proxyUsername)) {
-      console.log(`Utente ${proxyUsername} già presente`);
+  const sensorUsername = process.env.SENSOR_USERNAME;
+  const sensorPassword = process.env.SENSOR_PASSWORD;
+  if (sensorUsername && sensorPassword) {
+    if (await userRepository.findByUsername(sensorUsername)) {
+      console.log(`Utente ${sensorUsername} già presente`);
     } else {
-      await new UserService(userRepository, hasher).createUser(proxyUsername, proxyPassword);
-      console.log(`Utente ${proxyUsername} (SENSOR) creato`);
+      await new UserService(userRepository, hasher).createUser(sensorUsername, sensorPassword);
+      console.log(`Utente ${sensorUsername} (SENSOR) creato`);
     }
   }
 }

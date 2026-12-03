@@ -14,7 +14,7 @@ Le variabili non obbligatorie si possono omettere: in quel caso si usa il valore
 | `PORT` | no | `3000` | porta del server |
 | `DB_STORAGE` | no | `database.sqlite` | percorso del file SQLite |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | no, ma da cambiare fuori dalle prove locali | `admin`, `admin123` | amministratore creato da `npm run seed` |
-| `PROXY_USERNAME`, `PROXY_PASSWORD` | sì, per il simulatore | nessuno | account SENSOR creato da `npm run seed` e usato da `npm run simulate`; se mancano, il seed non crea il sensore e il simulatore si ferma con un errore |
+| `SENSOR_USERNAME`, `SENSOR_PASSWORD` | sì, per il simulatore | nessuno | account SENSOR creato da `npm run seed` e usato da `npm run simulate`; se mancano, il seed non crea il sensore e il simulatore si ferma con un errore |
 | `SIMULATOR_BASE_URL` | no | `http://localhost:3000` | server a cui il simulatore invia i campioni |
 | `SIMULATOR_SAMPLES` | no | `backend/data/sample-traffic.json` | file JSON dei campioni del simulatore (array `samples`) |
 | `NEW_ADMIN_PASSWORD` | sì, per `npm run create-admin` | nessuno | password del nuovo amministratore; va impostata nel terminale, non nel `.env` ([security.md](security.md#creazione-degli-amministratori)) |

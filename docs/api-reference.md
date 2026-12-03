@@ -31,7 +31,7 @@ Pubblica. Verifica le credenziali e restituisce un JWT firmato RS256 con `id`, `
 
 ```jsonc
 // richiesta
-{"username": "proxy", "password": "proxy2026"}
+{"username": "sensore01", "password": "sensore2026"}
 // 200
 {"token": "eyJhbGciOiJSUzI1NiIs..."}
 ```
@@ -125,7 +125,7 @@ Ruolo: ADMIN. Elenco degli account con `id`, `username`, `role`, `createdAt`; il
 
 ## Postman
 
-`SynSentinel.postman_collection.json` contiene 21 richieste in 5 cartelle, ognuna con un test sul codice di stato atteso. `SynSentinel.postman_environment.json` definisce `baseURL`, `token` (amministratore) e `userToken` (sensore); le richieste di login salvano i token con uno script post-response:
+`SynSentinel.postman_collection.json` contiene 21 richieste in 5 cartelle, ognuna con un test sul codice di stato atteso. `SynSentinel.postman_environment.json` definisce `baseURL`, `token` (amministratore) e `sensorToken` (sensore); le richieste di login salvano i token con uno script post-response:
 
 ```js
 pm.environment.set("token", pm.response.json().token);

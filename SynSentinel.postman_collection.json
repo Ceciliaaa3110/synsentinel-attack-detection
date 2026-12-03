@@ -2,7 +2,7 @@
 	"info": {
 		"_postman_id": "0ebc03a0-e8ba-4f08-87e7-d3d6e6f03a86",
 		"name": "SynSentinel",
-		"description": "Richieste per tutte le rotte del sistema. Eseguire prima le richieste di login: salvano i token nell'environment (token = admin, userToken = proxy).",
+		"description": "Richieste per tutte le rotte del sistema. Eseguire prima le richieste di login: salvano i token nell'environment (token = admin, sensorToken = sensore).",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 	},
 	"item": [
@@ -58,7 +58,7 @@
 					]
 				},
 				{
-					"name": "Login proxy (SENSOR)",
+					"name": "Login sensore (SENSOR)",
 					"request": {
 						"method": "POST",
 						"header": [
@@ -81,7 +81,7 @@
 						},
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"username\": \"proxy\",\n    \"password\": \"proxy2026\"\n}",
+							"raw": "{\n    \"username\": \"sensore01\",\n    \"password\": \"sensore2026\"\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -99,7 +99,7 @@
 								"type": "text/javascript",
 								"exec": [
 									"pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
-									"pm.environment.set(\"userToken\", pm.response.json().token);"
+									"pm.environment.set(\"sensorToken\", pm.response.json().token);"
 								]
 							}
 						}
@@ -337,7 +337,7 @@
 						},
 						"body": {
 							"mode": "raw",
-							"raw": "{\n    \"username\": \"proxy\",\n    \"password\": \"proxy2026\"\n}",
+							"raw": "{\n    \"username\": \"sensore01\",\n    \"password\": \"sensore2026\"\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -446,7 +446,7 @@
 							"bearer": [
 								{
 									"key": "token",
-									"value": "{{userToken}}",
+									"value": "{{sensorToken}}",
 									"type": "string"
 								}
 							]
@@ -500,7 +500,7 @@
 							"bearer": [
 								{
 									"key": "token",
-									"value": "{{userToken}}",
+									"value": "{{sensorToken}}",
 									"type": "string"
 								}
 							]
@@ -554,7 +554,7 @@
 							"bearer": [
 								{
 									"key": "token",
-									"value": "{{userToken}}",
+									"value": "{{sensorToken}}",
 									"type": "string"
 								}
 							]
@@ -608,7 +608,7 @@
 							"bearer": [
 								{
 									"key": "token",
-									"value": "{{userToken}}",
+									"value": "{{sensorToken}}",
 									"type": "string"
 								}
 							]
@@ -661,7 +661,7 @@
 							"bearer": [
 								{
 									"key": "token",
-									"value": "{{userToken}}",
+									"value": "{{sensorToken}}",
 									"type": "string"
 								}
 							]
@@ -944,7 +944,7 @@
 							"bearer": [
 								{
 									"key": "token",
-									"value": "{{userToken}}",
+									"value": "{{sensorToken}}",
 									"type": "string"
 								}
 							]
@@ -998,7 +998,7 @@
 							"bearer": [
 								{
 									"key": "token",
-									"value": "{{userToken}}",
+									"value": "{{sensorToken}}",
 									"type": "string"
 								}
 							]

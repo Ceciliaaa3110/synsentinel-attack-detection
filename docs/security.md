@@ -49,7 +49,7 @@ Gli account di SynSentinel non sono gli utenti del sito protetto: SynSentinel no
 
 Gli amministratori non si creano via API, ma solo con script eseguiti sul server, come per il `createsuperuser` di Django.
 
-- **Primo amministratore**: `npm run seed`, con `ADMIN_USERNAME` e `ADMIN_PASSWORD` del `.env` (default `admin` / `admin123`, da cambiare fuori dalle prove locali). Lo stesso comando crea l'account SENSOR indicato da `PROXY_USERNAME` e `PROXY_PASSWORD`, se presenti.
+- **Primo amministratore**: `npm run seed`, con `ADMIN_USERNAME` e `ADMIN_PASSWORD` del `.env` (default `admin` / `admin123`, da cambiare fuori dalle prove locali). Lo stesso comando crea l'account SENSOR indicato da `SENSOR_USERNAME` e `SENSOR_PASSWORD`, se presenti.
 - **Amministratori successivi**: `npm run create-admin -- <username>`. La password si legge solo dalla variabile `NEW_ADMIN_PASSWORD` e lo script rifiuta una password scritta nel comando, dove resterebbe visibile nella cronologia e nell'elenco dei processi.
 
 ```bash

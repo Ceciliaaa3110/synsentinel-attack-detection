@@ -9,7 +9,7 @@ describe("UserService", () => {
 
   beforeEach(() => {
     repository = {
-      findByUsername: jest.fn(async (username: string) => (username === "proxy" ? { id: 2 } : null)),
+      findByUsername: jest.fn(async (username: string) => (username === "sensore01" ? { id: 2 } : null)),
       create: jest.fn(async (username: string, passwordHash: string, role: string) => ({ id: 3, username, password: passwordHash, role })),
       findAll: jest.fn(),
     };
@@ -33,7 +33,7 @@ describe("UserService", () => {
   });
 
   test("username già esistente: 409", async () => {
-    await expect(service.createUser("proxy", "password2026")).rejects.toMatchObject({ statusCode: 409 });
+    await expect(service.createUser("sensore01", "password2026")).rejects.toMatchObject({ statusCode: 409 });
     expect(repository.create).not.toHaveBeenCalled();
   });
 });

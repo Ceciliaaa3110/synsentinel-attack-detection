@@ -35,11 +35,11 @@ describe("DetectionService – scenario del calzaturificio", () => {
   });
 
   test("un cliente normale compra senza ostacoli", async () => {
-    const result = await service.analyze(NORMAL_CUSTOMER, "proxy");
+    const result = await service.analyze(NORMAL_CUSTOMER, "sensore01");
 
     expect(result).toEqual({ cached: false, classification: TrafficType.BENIGN, decision: TrafficDecision.ALLOW });
     // l'analisi registra anche quale client ha inviato il campione
-    expect(analysisRepository.save).toHaveBeenCalledWith(NORMAL_CUSTOMER, TrafficType.BENIGN, TrafficDecision.ALLOW, "proxy");
+    expect(analysisRepository.save).toHaveBeenCalledWith(NORMAL_CUSTOMER, TrafficType.BENIGN, TrafficDecision.ALLOW, "sensore01");
     expect(blockedIpRepository.save).not.toHaveBeenCalled();
   });
 
