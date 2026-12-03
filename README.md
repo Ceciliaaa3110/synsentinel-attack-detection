@@ -524,15 +524,15 @@ Le variabili d'ambiente sono lette e validate in `src/config/env.ts`. Il file `.
 
 | Variabile | Obbligatoria | Default | Uso |
 |---|---|---|---|
-| `JWT_PRIVATE_KEY_PATH` | no (ma il file deve esistere) | `keys/private.pem` | chiave privata RSA che firma i token; senza il file il server non si avvia |
-| `JWT_PUBLIC_KEY_PATH` | no (ma il file deve esistere) | `keys/public.pem` | chiave pubblica RSA che verifica i token; senza il file il server non si avvia |
+| `JWT_PRIVATE_KEY_PATH` | no | `keys/private.pem` | percorso della chiave privata RSA che firma i token |
+| `JWT_PUBLIC_KEY_PATH` | no | `keys/public.pem` | percorso della chiave pubblica RSA che verifica i token |
 | `JWT_EXPIRES_IN` | no | `1h` | durata dei token |
 | `PORT` | no | `3000` | porta del server |
 | `DB_STORAGE` | no | `database.sqlite` | percorso del database SQLite |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | no, ma da cambiare fuori dall'ambiente di prova | `admin`, `admin123` | credenziali dell'amministratore creato da `npm run seed`; il default è pensato solo per le prove locali |
-| `PROXY_USERNAME`, `PROXY_PASSWORD` | sì, per il simulatore | – | account SENSOR creato da `npm run seed` e usato dal simulatore; se mancano il seed non crea il sensore e `npm run simulate` si ferma con un errore |
+| `PROXY_USERNAME`, `PROXY_PASSWORD` | sì, per il simulatore | nessuno | account SENSOR creato da `npm run seed` e usato dal simulatore; se mancano il seed non crea il sensore e `npm run simulate` si ferma con un errore |
 | `SIMULATOR_BASE_URL` | no | `http://localhost:3000` | indirizzo del server a cui il simulatore invia il traffico |
-| `NEW_ADMIN_PASSWORD` | sì, per `npm run create-admin` | – | password del nuovo amministratore; non va scritta nel `.env` ma impostata nel terminale al momento del comando (vedi "Creazione degli amministratori") |
+| `NEW_ADMIN_PASSWORD` | sì, per `npm run create-admin` | nessuno | password del nuovo amministratore; non va scritta nel `.env` ma impostata nel terminale al momento del comando (vedi "Creazione degli amministratori") |
 | `DOS_SYN_MIN` | no | `200` | SYN minimi in un campione per un SYN flood |
 | `DOS_SYN_RATIO` | no | `0.8` | quota minima di SYN sui pacchetti per un SYN flood |
 | `DOS_PACKETS_MIN` | no | `10000` | pacchetti oltre i quali il campione è un DoS volumetrico |
@@ -540,6 +540,8 @@ Le variabili d'ambiente sono lette e validate in `src/config/env.ts`. Il file `.
 | `BRUTE_FORCE_WINDOW_MINUTES` | no | `10` | finestra in cui si contano gli episodi di brute force |
 | `BRUTE_FORCE_BLOCK_AFTER` | no | `5` | episodi nella finestra dopo i quali l'avviso diventa blocco |
 | `BLOCK_MINUTES` | no | `5` | durata del blocco temporaneo |
+
+Le variabili indicate come non obbligatorie possono essere omesse: in quel caso si usa il valore di default. Le variabili delle chiavi indicano solo dove si trovano i file: i file delle chiavi devono comunque esistere, altrimenti il server non si avvia, e si creano con `npm run keys`.
 
 Se si aggiorna un'installazione precedente, eliminare il vecchio `database.sqlite`: la tabella delle analisi ora contiene anche `synPacketsCount` e `reportedBy`, e `sequelize.sync()` non modifica le tabelle già esistenti. Va ricreato anche perché il ruolo dei client si chiama ora `SENSOR` (prima `USER`): gli account creati in precedenza non sarebbero più riconosciuti.
 
