@@ -1,7 +1,7 @@
 @startuml diagrammaCasiUso
 left to right direction
 
-actor "Client (USER)\nproxy / simulatore" as Client
+actor "Client (SENSOR)\nproxy / simulatore" as Client
 actor "Amministratore" as Admin
 
 rectangle "Sistema di rilevamento anomalie di traffico" {
@@ -19,7 +19,7 @@ rectangle "Sistema di rilevamento anomalie di traffico" {
   usecase "Consulta storico\nanalisi" as UC9
   usecase "Svuota cache" as UC10
   usecase "Consulta storico\nIP bloccati" as UC11
-  usecase "Crea utente USER" as UC12
+  usecase "Crea utente SENSOR" as UC12
   usecase "Consulta utenti" as UC13
   usecase "Verifica requisiti\npassword" as UC14
 }

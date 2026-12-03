@@ -16,11 +16,11 @@ describe("UserService", () => {
     service = new UserService(repository as any, fakeHasher);
   });
 
-  test("crea un utente USER, salva solo l'hash e non restituisce la password", async () => {
+  test("crea un utente SENSOR, salva solo l'hash e non restituisce la password", async () => {
     const user = await service.createUser("sensore_01", "sensore2026");
 
-    expect(user).toEqual({ id: 3, username: "sensore_01", role: Role.USER });
-    expect(repository.create).toHaveBeenCalledWith("sensore_01", "hashed:sensore2026", Role.USER);
+    expect(user).toEqual({ id: 3, username: "sensore_01", role: Role.SENSOR });
+    expect(repository.create).toHaveBeenCalledWith("sensore_01", "hashed:sensore2026", Role.SENSOR);
   });
 
   test("password non conforme: 400 con l'elenco dei requisiti mancanti", async () => {

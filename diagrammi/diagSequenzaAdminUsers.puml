@@ -41,7 +41,7 @@ else Token valido
             else Username libero
                 Service -> Hasher : hash(password)
                 Hasher --> Service : hash
-                Service -> Repo : create(username, hash, USER)
+                Service -> Repo : create(username, hash, SENSOR)
                 Repo -> DB : INSERT user
                 Service --> Controller : id, username, role (senza password)
                 Controller --> Admin : 201 Created

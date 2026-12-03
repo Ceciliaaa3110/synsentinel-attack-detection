@@ -16,13 +16,13 @@ describe("authMiddleware (verifica con chiave pubblica)", () => {
   });
 
   test("token RS256 valido: next() e req.user valorizzato", () => {
-    const token = jwt.sign({ username: "proxy", role: "USER" }, keys.privateKey, { algorithm: "RS256" });
+    const token = jwt.sign({ username: "proxy", role: "SENSOR" }, keys.privateKey, { algorithm: "RS256" });
     const req = requestWith(`Bearer ${token}`);
 
     middleware(req, res, next);
 
     expect(next).toHaveBeenCalled();
-    expect(req.user).toMatchObject({ username: "proxy", role: "USER" });
+    expect(req.user).toMatchObject({ username: "proxy", role: "SENSOR" });
   });
 
   test("token mancante: 401", () => {

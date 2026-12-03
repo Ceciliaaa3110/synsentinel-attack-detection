@@ -10,7 +10,7 @@ describe("AuthService (JWT RS256)", () => {
   beforeAll(() => {
     const userRepository = {
       findByUsername: jest.fn(async (username: string) =>
-        username === "mario" ? { id: 1, username: "mario", password: "hashed:password1", role: "USER" } : null
+        username === "mario" ? { id: 1, username: "mario", password: "hashed:password1", role: "SENSOR" } : null
       ),
     };
     service = new AuthService(userRepository as any, fakeHasher, keys.privateKey, "1h");
@@ -20,7 +20,7 @@ describe("AuthService (JWT RS256)", () => {
     const token = await service.login("mario", "password1");
 
     expect(jwt.decode(token, { complete: true })?.header.alg).toBe("RS256");
-    expect(jwt.verify(token, keys.publicKey, { algorithms: ["RS256"] })).toMatchObject({ id: 1, username: "mario", role: "USER" });
+    expect(jwt.verify(token, keys.publicKey, { algorithms: ["RS256"] })).toMatchObject({ id: 1, username: "mario", role: "SENSOR" });
   });
 
   test("il token non è verificabile con una chiave pubblica diversa", async () => {

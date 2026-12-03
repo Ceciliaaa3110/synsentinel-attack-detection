@@ -1,7 +1,7 @@
 @startuml sequenzaDetection
 title Rotta /api/detection
 
-actor "Proxy / Simulatore (USER)" as Client
+actor "Proxy / Simulatore (SENSOR)" as Client
 participant "detectionRoutes" as Route
 participant "authMiddleware" as Auth
 participant "roleMiddleware" as Role
@@ -24,7 +24,7 @@ alt Token mancante o non valido
     Auth --> Client : 401 Unauthorized
 else Token valido
     Auth -> Role : next()\nreq.user = decoded token
-    Role -> Role : ruolo USER o ADMIN?
+    Role -> Role : ruolo SENSOR o ADMIN?
     alt Ruolo non ammesso
         Role --> Client : 403 Permessi insufficienti
     else Ruolo ammesso

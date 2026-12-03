@@ -10,7 +10,7 @@ import type { AdminController } from "./adminController";
  *   GET    /api/admin/analysis     storico delle analisi
  *   GET    /api/admin/blocked      storico dei blocchi
  *   DELETE /api/admin/cache        svuota lo stato in memoria degli IP
- *   POST   /api/admin/users        crea un utente USER
+ *   POST   /api/admin/users        crea un utente SENSOR
  *   GET    /api/admin/users        elenco degli utenti (senza password)
  */
 export function createAdminRouter(controller: AdminController, authMiddleware: RequestHandler) {

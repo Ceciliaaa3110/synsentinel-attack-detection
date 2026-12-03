@@ -12,7 +12,7 @@ export interface PublicUser {
 
 /**
  * Gestione degli utenti. È il servizio pubblico del modulo auth usato dal modulo admin.
- * Gli utenti creati da qui hanno sempre ruolo USER: il ruolo non viene mai letto dalla richiesta,
+ * Gli utenti creati da qui hanno sempre ruolo SENSOR: il ruolo non viene mai letto dalla richiesta,
  * così nessuno può creare un amministratore tramite API.
  */
 export class UserService {
@@ -32,7 +32,7 @@ export class UserService {
       throw AppError.conflict(`Lo username ${name} è già in uso`);
     }
 
-    const user: any = await this.userRepository.create(name, await this.hasher.hash(password as string), Role.USER);
+    const user: any = await this.userRepository.create(name, await this.hasher.hash(password as string), Role.SENSOR);
     return { id: user.id, username: user.username, role: user.role };
   }
 

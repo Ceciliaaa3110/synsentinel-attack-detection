@@ -8,7 +8,7 @@ import { AdminAccountService } from "../modules/auth/AdminAccountService";
 /**
  * Inizializza il database con gli utenti di partenza, se non esistono già:
  * - il primo amministratore (ADMIN_USERNAME / ADMIN_PASSWORD, di default admin / admin123);
- * - facoltativamente l'utente USER del client che invia il traffico, ad esempio il proxy del sito
+ * - facoltativamente l'utente SENSOR del client che invia il traffico, ad esempio il proxy del sito
  *   (PROXY_USERNAME / PROXY_PASSWORD).
  * Gli amministratori successivi si creano con "npm run create-admin".
  * Tutte le password devono rispettare i requisiti di credentialsPolicy.
@@ -36,7 +36,7 @@ async function seed() {
       console.log(`Utente ${proxyUsername} già presente`);
     } else {
       await new UserService(userRepository, hasher).createUser(proxyUsername, proxyPassword);
-      console.log(`Utente ${proxyUsername} (USER) creato`);
+      console.log(`Utente ${proxyUsername} (SENSOR) creato`);
     }
   }
 }

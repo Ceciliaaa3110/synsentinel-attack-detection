@@ -37,7 +37,7 @@ Il sistema si inserisce così:
 
 | Nella realtà | Nel sistema |
 |---|---|
-| il proxy davanti al sito, che ogni pochi secondi riassume il traffico di ciascun IP | client con ruolo `USER`, che chiama `POST /api/detection` |
+| il proxy davanti al sito, che ogni pochi secondi riassume il traffico di ciascun IP | client con ruolo `SENSOR`, che chiama `POST /api/detection` |
 | il riassunto del traffico | campione: `packets`, `bytes`, `synPacketsCount` |
 | il server centrale di analisi | il backend di questo progetto |
 | il tecnico informatico | utente `ADMIN` |
@@ -76,12 +76,12 @@ Prima di analizzare nel dettaglio il funzionamento delle singole rotte mediante 
 | Metodo | Endpoint | Descrizione | Autenticazione | Gestore richiesta HTTP |
 |--------|----------|------------|-------------|----------------|
 | `POST` | `/api/auth/login` | Verifica le credenziali e genera un token JWT firmato RS256 | No | AuthController |
-| `POST` | `/api/detection` | Riceve un campione di traffico e ne restituisce classificazione e decisione | JWT (USER o ADMIN) | DetectionController |
+| `POST` | `/api/detection` | Riceve un campione di traffico e ne restituisce classificazione e decisione | JWT (SENSOR o ADMIN) | DetectionController |
 | `GET` | `/api/admin/statistics` | Stato in memoria di ciascun IP: richieste, episodi di brute force, eventuale blocco attivo con motivo e scadenza | JWT (ADMIN) | AdminController |
 | `GET` | `/api/admin/analysis` | Storico delle analisi di traffico, con il client che ha inviato ogni campione | JWT (ADMIN) | AdminController |
 | `GET` | `/api/admin/blocked` | Storico dei blocchi applicati, anche già scaduti | JWT (ADMIN) | AdminController |
 | `DELETE` | `/api/admin/cache` | Svuota lo stato in memoria degli IP | JWT (ADMIN) | AdminController |
-| `POST` | `/api/admin/users` | Crea un utente con ruolo USER, verificando i requisiti di username e password | JWT (ADMIN) | AdminController |
+| `POST` | `/api/admin/users` | Crea un utente con ruolo SENSOR, verificando i requisiti di username e password | JWT (ADMIN) | AdminController |
 | `GET` | `/api/admin/users` | Elenco degli utenti, senza password | JWT (ADMIN) | AdminController |
 
 
@@ -90,7 +90,7 @@ Prima di analizzare nel dettaglio il funzionamento delle singole rotte mediante 
 <img src="diagrammi/sequenzaLogin.png" width="100%">
 </p>
 
-Questa rotta autentica un utente (amministratore o client USER) verificando username e password.
+Questa rotta autentica un utente (amministratore o client SENSOR) verificando username e password.
 Se le credenziali sono corrette, il server genera e restituisce un token JWT **firmato con la chiave privata RSA** (algoritmo RS256).
 
 Nella collection Postman le richieste di login hanno uno **script Post-response** che salva il token ricevuto nell'Environment: `token` per l'amministratore, `userToken` per il proxy.
@@ -120,7 +120,7 @@ Questa rotta riceve un campione di traffico da un client autenticato (ad esempio
 Il flusso di esecuzione della rotta è il seguente:
 - Il client invia una richiesta `POST` all'endpoint `/api/detection` con il proprio token nell'_header Authorization_
 - L'`authMiddleware` verifica il token con la chiave pubblica: se è assente o non valido la risposta è `HTTP 401 Unauthorized`
-- Il `roleMiddleware` ammette i ruoli USER e ADMIN; altrimenti la risposta è `HTTP 403 Forbidden`
+- Il `roleMiddleware` ammette i ruoli SENSOR e ADMIN; altrimenti la risposta è `HTTP 403 Forbidden`
 - Il `validationMiddleware` verifica che i campi siano presenti e coerenti (IP valido, interi non negativi, SYN non superiori ai pacchetti); altrimenti la risposta è `HTTP 400 Bad Request`
 - Il `DetectionController` costruisce il campione e richiama `DetectionService.analyze()`, passando anche lo username del client
 - Il `DetectionService` chiede a `IpStateStore` se l'IP ha un blocco attivo. Di qui possono verificarsi due casi:
@@ -210,7 +210,7 @@ Il flusso di esecuzione della rotta è il seguente:
 - L'`AdminController` richiama `UserService.createUser()`, il servizio pubblico del modulo auth
 - Lo `UserService` verifica username e password con `credentialsPolicy`: se qualche requisito non è rispettato la risposta è `HTTP 400 Bad Request` con l'elenco completo dei requisiti mancanti (campo `details`)
 - Se lo username è già in uso la risposta è `HTTP 409 Conflict`
-- Altrimenti la password viene trasformata in hash dal `PasswordHasher` (bcrypt) e l'utente viene salvato con ruolo **USER**: il ruolo non viene mai letto dalla richiesta, quindi tramite API non si possono creare amministratori
+- Altrimenti la password viene trasformata in hash dal `PasswordHasher` (bcrypt) e l'utente viene salvato con ruolo **SENSOR**: il ruolo non viene mai letto dalla richiesta, quindi tramite API non si possono creare amministratori
 - Il client riceve `HTTP 201 Created` con id, username e ruolo del nuovo utente, senza password
 
 Con `GET /api/admin/users` l'amministratore ottiene l'elenco degli utenti; il campo password è escluso già nella query del `UserRepository`.
@@ -228,7 +228,7 @@ backend/src/
 │   └── middleware/         auth, role, validation, notFound, error
 ├── modules/
 │   ├── auth/               Role, User, UserRepository, PasswordHasher, credentialsPolicy,
-│   │                       AuthService (login), UserService (utenti USER),
+│   │                       AuthService (login), UserService (utenti SENSOR),
 │   │                       AdminAccountService (amministratori, solo da script), controller, routes
 │   ├── detection/
 │   │   ├── classifiers/    Classifier (interfaccia), RuleBasedClassifier
@@ -268,10 +268,12 @@ Il middleware accetta esplicitamente solo l'algoritmo `RS256`: un token firmato 
 Se un requisito non è rispettato, la risposta `400` elenca tutti i problemi nel campo `details`, così l'amministratore corregge tutto in una volta. Le password sono salvate solo come hash bcrypt e non compaiono mai nelle risposte.
 
 **Ruoli**
-- `ADMIN`: consulta e gestisce il sistema, crea gli utenti USER; può inviare traffico per prova;
-- `USER`: client che invia campioni di traffico (ad esempio il proxy); non accede alle rotte `/api/admin`.
+- `ADMIN`: consulta e gestisce il sistema, crea gli utenti SENSOR; può inviare traffico per prova;
+- `SENSOR`: account di servizio dei programmi che inviano campioni di traffico (il proxy del sito, il simulatore); non accede alle rotte `/api/admin`.
 
-Gli utenti creati tramite API hanno sempre ruolo `USER`.
+Gli account di SynSentinel non hanno nulla a che vedere con gli eventuali clienti registrati al sito protetto: SynSentinel non conosce i visitatori, vede solo indirizzi IP e numeri di pacchetti nei campioni inviati dai sensori. Ogni sensore ha il proprio account, così ogni analisi registra quale sensore l'ha inviata (campo `reportedBy`). Uno sviluppo naturale sarebbe una rotta per disattivare un singolo sensore compromesso, oggi non presente.
+
+Gli utenti creati tramite API hanno sempre ruolo `SENSOR`.
 
 **Creazione degli amministratori**
 
@@ -349,7 +351,7 @@ Richiesta: `{"sourceIp":"185.220.101.4","packets":5000,"bytes":300000,"synPacket
 ```
 
 Percorso della richiesta:
-1. `authMiddleware` verifica il token con la chiave pubblica e `roleMiddleware` ammette il ruolo USER; `validationMiddleware` verifica che i campi ci siano e siano valori coerenti (IP valido, interi non negativi, SYN non superiori ai pacchetti);
+1. `authMiddleware` verifica il token con la chiave pubblica e `roleMiddleware` ammette il ruolo SENSOR; `validationMiddleware` verifica che i campi ci siano e siano valori coerenti (IP valido, interi non negativi, SYN non superiori ai pacchetti);
 2. `DetectionController` costruisce il campione e lo passa a `DetectionService`;
 3. `DetectionService` controlla in `IpStateStore` che l'IP non sia già bloccato e ne incrementa il contatore;
 4. il `Classifier` ricevuto dal container (`RuleBasedClassifier`) classifica il campione come `DoS`;
@@ -506,7 +508,7 @@ cp .env.example .env
 docker compose build --no-cache
 docker compose up
 ```
-6. al primo avvio, in un secondo terminale, creare l'amministratore e l'utente USER del proxy
+6. al primo avvio, in un secondo terminale, creare l'amministratore e l'utente SENSOR del proxy
 ```bash
 docker compose exec backend npm run seed
 ```
@@ -528,7 +530,7 @@ Le variabili d'ambiente sono lette e validate in `src/config/env.ts`. Il file `.
 | `PORT` | no | `3000` | porta del server |
 | `DB_STORAGE` | no | `database.sqlite` | percorso del database SQLite |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | no | `admin`, `admin123` | credenziali dell'amministratore creato da `npm run seed` |
-| `PROXY_USERNAME`, `PROXY_PASSWORD` | no | – | utente USER del client creato da `npm run seed` e usato dal simulatore |
+| `PROXY_USERNAME`, `PROXY_PASSWORD` | no | – | utente SENSOR del client creato da `npm run seed` e usato dal simulatore |
 | `DOS_SYN_MIN` | no | `200` | SYN minimi in un campione per un SYN flood |
 | `DOS_SYN_RATIO` | no | `0.8` | quota minima di SYN sui pacchetti per un SYN flood |
 | `DOS_PACKETS_MIN` | no | `10000` | pacchetti oltre i quali il campione è un DoS volumetrico |
@@ -537,13 +539,13 @@ Le variabili d'ambiente sono lette e validate in `src/config/env.ts`. Il file `.
 | `BRUTE_FORCE_BLOCK_AFTER` | no | `5` | episodi nella finestra dopo i quali l'avviso diventa blocco |
 | `BLOCK_MINUTES` | no | `5` | durata del blocco temporaneo |
 
-Se si aggiorna un'installazione precedente, eliminare il vecchio `database.sqlite`: la tabella delle analisi ora contiene anche `synPacketsCount` e `reportedBy`, e `sequelize.sync()` non modifica le tabelle già esistenti.
+Se si aggiorna un'installazione precedente, eliminare il vecchio `database.sqlite`: la tabella delle analisi ora contiene anche `synPacketsCount` e `reportedBy`, e `sequelize.sync()` non modifica le tabelle già esistenti. Va ricreato anche perché il ruolo dei client si chiama ora `SENSOR` (prima `USER`): gli account creati in precedenza non sarebbero più riconosciuti.
 
 Il file `docker-compose.yml` definisce i servizi Docker necessari all'esecuzione del progetto, ne automatizza l'avvio e monta la cartella `keys` in sola lettura.
 
-Il file `seedUsers.ts` (comando `npm run seed`) inizializza il database `database.sqlite` creando, in caso di assenza, l'amministratore e, se configurato, l'utente USER del proxy, con password memorizzate come hash bcrypt e verificate secondo i requisiti delle credenziali.
+Il file `seedUsers.ts` (comando `npm run seed`) inizializza il database `database.sqlite` creando, in caso di assenza, l'amministratore e, se configurato, l'utente SENSOR del proxy, con password memorizzate come hash bcrypt e verificate secondo i requisiti delle credenziali.
 
-Il file `trafficSimulator.ts` (comando `npm run simulate`) genera il traffico di rete simulato: si autentica come utente USER e invia i campioni con il proprio token.
+Il file `trafficSimulator.ts` (comando `npm run simulate`) genera il traffico di rete simulato: si autentica come utente SENSOR e invia i campioni con il proprio token.
 
 Il file `createAdmin.ts` (comando `npm run create-admin -- <username>`) crea un ulteriore amministratore; va eseguito sul server, ad esempio con `docker compose exec`. La password si legge solo dalla variabile `NEW_ADMIN_PASSWORD` e non viene mai accettata come argomento del comando, dove resterebbe visibile sullo schermo, nella cronologia del terminale e nell'elenco dei processi.
 
@@ -593,7 +595,7 @@ I campioni di riferimento sono raccolti in `tests/scenario.ts` e riproducono lo 
 - **authMiddleware**: token RS256 valido accettato e salvato in `req.user`; token mancante, firmato con un'altra chiave privata o firmato HS256 rifiutati con `401`.
 - **credentialsPolicy**: password e username validi accettati; password corte, senza numeri, senza lettere, con spazi o assenti rifiutate, con tutti i problemi segnalati insieme.
 - **AdminAccountService**: amministratore creato con ruolo ADMIN e salvato solo come hash; stessi requisiti sulle password (`400`); `409` per username già in uso.
-- **UserService**: utente creato con ruolo USER, salvato solo come hash e restituito senza password; `400` con l'elenco dei requisiti mancanti; `409` per username già in uso.
+- **UserService**: utente creato con ruolo SENSOR, salvato solo come hash e restituito senza password; `400` con l'elenco dei requisiti mancanti; `409` per username già in uso.
 
 L'immagine seguente mostra l'esecuzione completa: 12 suite e 58 test superati.
 
@@ -607,9 +609,9 @@ Le API si testano con **Postman**, usando la collection `SynSentinel.postman_col
 |---|---|
 | Authentication | login admin e proxy (salvano i token), password errata (`401`), password mancante (`400`) |
 | Admin - Utenti | creazione utente (`201`), password non conforme (`400` con requisiti), username duplicato (`409`), elenco utenti |
-| Detection (token USER) | cliente normale (`ALLOW`), SYN flood (`TEMP_BLOCK`), accessi ripetuti (`BRUTE_FORCE`), campo mancante e valori non validi (`400`) |
+| Detection (token SENSOR) | cliente normale (`ALLOW`), SYN flood (`TEMP_BLOCK`), accessi ripetuti (`BRUTE_FORCE`), campo mancante e valori non validi (`400`) |
 | Admin - Monitoraggio | statistiche, storico analisi, storico blocchi, svuotamento cache |
-| Security Tests | detection e rotte admin senza token (`401`), rotte admin con token USER (`403`) |
+| Security Tests | detection e rotte admin senza token (`401`), rotte admin con token SENSOR (`403`) |
 
 ## Autore
 

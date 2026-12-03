@@ -58,7 +58,7 @@
 					]
 				},
 				{
-					"name": "Login proxy (USER)",
+					"name": "Login proxy (SENSOR)",
 					"request": {
 						"method": "POST",
 						"header": [
@@ -205,7 +205,7 @@
 			"name": "Admin - Utenti",
 			"item": [
 				{
-					"name": "Crea utente USER",
+					"name": "Crea utente SENSOR",
 					"request": {
 						"method": "POST",
 						"header": [
@@ -409,7 +409,7 @@
 			]
 		},
 		{
-			"name": "Detection (token USER)",
+			"name": "Detection (token SENSOR)",
 			"item": [
 				{
 					"name": "Cliente normale - BENIGN",
@@ -924,7 +924,7 @@
 					]
 				},
 				{
-					"name": "Statistiche con token USER",
+					"name": "Statistiche con token SENSOR",
 					"request": {
 						"method": "GET",
 						"header": [],
@@ -963,7 +963,7 @@
 					]
 				},
 				{
-					"name": "Creazione utente con token USER",
+					"name": "Creazione utente con token SENSOR",
 					"request": {
 						"method": "POST",
 						"header": [

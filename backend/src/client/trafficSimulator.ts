@@ -87,7 +87,7 @@ function readTrafficFile(filePath: string): Promise<any[]> {
 
 /**
  * Il simulatore si comporta come il client reale (ad esempio il proxy del sito):
- * prima si autentica come utente USER, poi invia ogni campione con il token nell'header Authorization.
+ * prima si autentica come utente SENSOR, poi invia ogni campione con il token nell'header Authorization.
  */
 async function login(): Promise<string> {
     const username = process.env.PROXY_USERNAME;
