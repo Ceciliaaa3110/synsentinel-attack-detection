@@ -6,7 +6,7 @@ import type { DetectionController } from "./detectionController";
 
 /**
  * Rotte di detection, montate dall'app sotto /api/detection.
- * Solo i client autenticati (ruolo SENSOR, ad esempio il proxy del sito) o un amministratore possono inviare traffico.
+ * Solo i client autenticati (ruolo SENSOR, ad esempio un sensore di rete o il simulatore) o un amministratore possono inviare traffico.
  *   POST /api/detection
  */
 export function createDetectionRouter(controller: DetectionController, authMiddleware: RequestHandler) {

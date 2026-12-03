@@ -12,16 +12,23 @@ export interface RuleThresholds {
 }
 
 /**
- * Classificatore a regole. Valuta un singolo campione, senza memoria degli altri:
+ * Classificatore a regole. Valuta un singolo campione, senza memoria degli altri.
+ * Il campione contiene solo conteggi aggregati (pacchetti, byte, pacchetti SYN): le regole individuano
+ * comportamenti compatibili con un attacco, non lo dimostrano.
  *
- * 1. DoS SYN flood: molti pacchetti SYN che sono quasi tutto il traffico dell'intervallo
- *    (l'attaccante apre connessioni senza mai completarle né inviare dati).
- * 2. DoS volumetrico: un numero di pacchetti abnormemente alto nell'intervallo.
- * 3. Brute force: molte nuove connessioni complete ma brevi (tipico di tentativi di login ripetuti),
- *    sotto le soglie del DoS.
+ * 1. DoS (compatibile con SYN flood): molti pacchetti SYN, che costituiscono quasi tutto il traffico
+ *    del campione. Il campione non dice se le connessioni siano state completate.
+ * 2. DoS volumetrico: numero di pacchetti oltre la soglia. La soglia presuppone una durata del campione
+ *    fissata dal sensore, che il backend non riceve né verifica.
+ * 3. Brute force (indicatore): molte nuove connessioni dallo stesso indirizzo nel campione, sotto le soglie
+ *    del DoS. Il campione non indica servizio di destinazione, durata delle connessioni né esito dei login:
+ *    lo stesso comportamento può derivare da scansioni o da più client dietro lo stesso indirizzo.
  * 4. Altrimenti il traffico è benigno.
  *
- * Le soglie sono didattiche: sono state scelte per rendere riconoscibili gli scenari descritti nel README,
+ * Le regole sono valutate in quest'ordine: un campione con molti SYN ma un rapporto sotto la soglia del
+ * SYN flood ricade nella regola 3. Il campo bytes non è usato.
+ *
+ * Le soglie sono didattiche: sono state scelte per rendere riconoscibili gli scenari della documentazione,
  * non calibrate su dati reali.
  */
 export class RuleBasedClassifier implements Classifier {

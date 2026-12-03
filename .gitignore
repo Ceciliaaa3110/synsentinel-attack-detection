@@ -1,5 +1,6 @@
-backend/trafficDatasets/dos.csv
-backend/trafficDataset/dos.csv
+# eventuali dataset esterni scaricati in locale: non vengono distribuiti con il progetto
+backend/trafficDatasets/
+backend/trafficDataset/
 
 backend/node_modules/
 node_modules/

@@ -8,7 +8,7 @@ import { AdminAccountService } from "../modules/auth/AdminAccountService";
 /**
  * Inizializza il database con gli utenti di partenza, se non esistono già:
  * - il primo amministratore (ADMIN_USERNAME / ADMIN_PASSWORD, di default admin / admin123);
- * - facoltativamente l'utente SENSOR del client che invia il traffico, ad esempio il proxy del sito
+ * - facoltativamente l'utente SENSOR del client che invia il traffico, ad esempio un sensore di rete o il simulatore
  *   (PROXY_USERNAME / PROXY_PASSWORD).
  * Gli amministratori successivi si creano con "npm run create-admin".
  * Tutte le password devono rispettare i requisiti di credentialsPolicy.

@@ -1,7 +1,7 @@
 @startuml sequenzaDetection
 title Rotta /api/detection
 
-actor "Proxy / Simulatore (SENSOR)" as Client
+actor "Sensore / Simulatore (SENSOR)" as Client
 participant "detectionRoutes" as Route
 participant "authMiddleware" as Auth
 participant "roleMiddleware" as Role

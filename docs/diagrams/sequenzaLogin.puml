@@ -1,7 +1,7 @@
 @startuml sequenzaLogin
 title Rotta /api/auth/login
 
-actor "Admin / Proxy (SENSOR)" as Client
+actor "Amministratore (ADMIN)\no sensore (SENSOR)" as Client
 participant "authRoutes" as Route
 participant "AuthController" as Controller
 participant "AuthService" as Service

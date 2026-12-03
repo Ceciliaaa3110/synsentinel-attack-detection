@@ -6,9 +6,11 @@ import { TrafficDecision, TrafficType } from "../trafficTypes";
  * ("cosa faccio con questo traffico?" e non "che traffico è?") e, a differenza del classificatore,
  * tiene conto della storia recente dell'IP.
  *
- * - DoS: blocco immediato, perché il danno (sito irraggiungibile) è in corso.
- * - Brute force: prima un avviso, perché un singolo episodio può essere un utente legittimo che sbaglia;
- *   se gli episodi dello stesso IP nella finestra raggiungono la soglia, blocco temporaneo.
+ * - DoS: blocco temporaneo immediato.
+ * - Brute force: prima un avviso, perché un singolo episodio è un indizio debole (può essere traffico legittimo);
+ *   se gli episodi dello stesso indirizzo nella finestra raggiungono la soglia, blocco temporaneo.
+ *
+ * La decisione viene solo restituita al sensore e registrata: applicarla in rete spetta a un componente esterno.
  * - Benigno: consentito.
  */
 export class DecisionPolicy {

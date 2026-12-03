@@ -17,14 +17,15 @@ export enum TrafficDecision {
 }
 
 /**
- * Campione di traffico inviato dal client: riassume il traffico di un IP sorgente
- * in un breve intervallo di osservazione (già validato dal validationMiddleware).
+ * Campione di traffico inviato da un sensore (già validato dal validationMiddleware): riassume il traffico
+ * di un indirizzo IP sorgente in un intervallo di osservazione. La durata dell'intervallo è decisa dal sensore
+ * e non fa parte del campione; il backend non la conosce.
  */
 export interface TrafficSample {
-  sourceIp: string;
+  sourceIp: string;         // indirizzo IP sorgente osservato (non identifica necessariamente un dispositivo)
   packets: number;          // pacchetti totali nell'intervallo
-  bytes: number;            // byte totali nell'intervallo
-  synPacketsCount: number;  // pacchetti TCP con flag SYN, cioè nuove connessioni richieste
+  bytes: number;            // byte totali nell'intervallo (salvati nello storico, non usati dalle regole)
+  synPacketsCount: number;  // pacchetti TCP con flag SYN, cioè richieste di apertura di connessione
 }
 
 // risposta restituita al client

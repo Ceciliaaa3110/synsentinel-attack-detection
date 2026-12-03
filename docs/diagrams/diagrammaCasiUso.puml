@@ -1,0 +1,53 @@
+@startuml diagrammaCasiUso
+left to right direction
+skinparam packageStyle rectangle
+
+actor "Sensore (SENSOR)\nsensore di rete o simulatore" as Sensor
+actor "Amministratore (ADMIN)" as Admin
+actor "Componente di enforcement\n(esterno, non implementato)" as Enforcer #line.dashed
+
+rectangle "SynSentinel (backend)" {
+  usecase "Login\n(JWT RS256)" as UC_Login
+
+  usecase "Invia campione\ndi traffico" as UC_Send
+  usecase "Valida campione" as UC_Validate
+  usecase "Classifica campione" as UC_Classify
+  usecase "Produce decisione\noperativa" as UC_Decide
+  usecase "Salva analisi" as UC_Save
+  usecase "Registra blocco\ntemporaneo" as UC_Block
+
+  usecase "Consulta stato\ndegli indirizzi IP" as UC_Stats
+  usecase "Consulta storico\nanalisi" as UC_History
+  usecase "Consulta storico\nblocchi" as UC_Blocked
+  usecase "Svuota stato in memoria\n(tutti gli indirizzi)" as UC_Clear
+  usecase "Crea account SENSOR" as UC_CreateUser
+  usecase "Consulta account" as UC_Users
+  usecase "Verifica requisiti\ncredenziali" as UC_Policy
+}
+
+Sensor --> UC_Login
+Sensor --> UC_Send
+
+UC_Send ..> UC_Validate : <<include>>
+UC_Send ..> UC_Classify : <<include>>
+UC_Classify ..> UC_Decide : <<include>>
+UC_Decide ..> UC_Save : <<include>>
+UC_Block ..> UC_Decide : <<extend>>
+
+Admin --> UC_Login
+Admin --> UC_Stats
+Admin --> UC_History
+Admin --> UC_Blocked
+Admin --> UC_Clear
+Admin --> UC_CreateUser
+Admin --> UC_Users
+UC_CreateUser ..> UC_Policy : <<include>>
+
+Sensor ..> Enforcer : inoltra la decisione\n(fuori dal sistema)
+
+note bottom of UC_Login
+  Tutti i casi d'uso, tranne il login,
+  richiedono un token JWT valido.
+end note
+
+@enduml

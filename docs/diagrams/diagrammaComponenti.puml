@@ -1,0 +1,47 @@
+@startuml diagrammaComponenti
+title SynSentinel: componenti implementati ed esterni
+skinparam componentStyle rectangle
+
+package "Componenti esterni (ipotizzati, non inclusi)" #line.dashed {
+  [Sensore di rete\n(es. firewall o sonda NetFlow/IPFIX)] as Sensor #line.dashed
+  [Enforcement del blocco\n(es. regola firewall)] as Enforcer #line.dashed
+}
+
+package "Inclusi nel repository" {
+  [Simulatore\n(npm run simulate)] as Simulator
+  [Postman collection] as Postman
+
+  node "Backend SynSentinel (Node.js, Express)" {
+    [Middleware\nauth, role, validation, error] as MW
+    [Modulo auth\nAuthService, UserService] as Auth
+    [Modulo detection\nDetectionService, MonitoringService] as Detection
+    [Classifier\n(RuleBasedClassifier)] as Classifier
+    [DecisionPolicy] as Policy
+    [IpStateStore\n(stato in memoria)] as Store
+    [Modulo admin\nAdminController] as Admin
+    [Repository\nUser, TrafficAnalysis, BlockedIp] as Repo
+  }
+
+  database "SQLite\n(file database.sqlite,\nembedded)" as DB
+  file "keys/\nprivate.pem, public.pem" as Keys
+}
+
+Sensor ..> MW : POST /api/detection\n(JWT SENSOR)
+Simulator --> MW : POST /api/detection\n(JWT SENSOR)
+Postman --> MW : tutte le rotte
+MW --> Auth
+MW --> Detection
+MW --> Admin
+Admin --> Detection
+Admin --> Auth
+Detection --> Classifier
+Detection --> Policy
+Detection --> Store
+Detection --> Repo
+Auth --> Repo
+Repo --> DB
+Auth ..> Keys : firma (privata)
+MW ..> Keys : verifica (pubblica)
+Sensor ..> Enforcer : applica la decisione\nricevuta
+
+@enduml
