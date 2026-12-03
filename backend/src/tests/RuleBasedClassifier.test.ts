@@ -27,7 +27,7 @@ describe("RuleBasedClassifier", () => {
 
   test("molti SYN ma con quota bassa sul traffico totale: non è un SYN flood", () => {
     // 250 SYN su 2000 pacchetti (12,5%): connessioni che vengono completate -> brute force, non DoS
-    expect(classifier.classify({ sourceIp: "1.2.3.4", packets: 2000, bytes: 200000, synPacketsCount: 250 }))
+    expect(classifier.classify({ sourceIp: "203.0.113.7", packets: 2000, bytes: 200000, synPacketsCount: 250 }))
       .toBe(TrafficType.BRUTE_FORCE);
   });
 });

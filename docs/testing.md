@@ -17,7 +17,7 @@ Sono tutti **unit test**. Le dipendenze esterne sono sostituite da versioni fint
 
 | Suite | Verifica |
 |---|---|
-| `RuleBasedClassifier` | traffico ordinario e download voluminoso `BENIGN`; campione compatibile con SYN flood e campione oltre la soglia di pacchetti `DoS`; molte nuove connessioni `BRUTE_FORCE`; molti SYN con rapporto basso non classificati come SYN flood |
+| `RuleBasedClassifier` | traffico ordinario e download voluminoso `BENIGN`; campione compatibile con SYN flood e campione oltre la soglia di pacchetti `DoS`; molti SYN dallo stesso indirizzo `BRUTE_FORCE`; molti SYN con rapporto basso non classificati come SYN flood |
 | `DecisionPolicy` | `BENIGN` → `ALLOW`; `DoS` → `TEMP_BLOCK`; `BRUTE_FORCE` → `ALERT` sotto la soglia di episodi e `TEMP_BLOCK` alla soglia |
 | `IpStateStore` | episodi contati solo dentro la finestra; blocco attivo fino alla scadenza, con il suo motivo |
 | `DetectionService` | traffico ordinario consentito; blocco per DoS servito dalla memoria durante il blocco e nuova analisi dopo la scadenza; quattro avvisi e blocco al quinto episodio; episodi distanti nel tempo che restano avvisi (orologio controllato dal test) |

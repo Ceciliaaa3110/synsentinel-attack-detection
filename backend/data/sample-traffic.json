@@ -1,15 +1,15 @@
 {
   "description": "Campioni sintetici per il simulatore. Ogni campione riassume il traffico di un indirizzo IP sorgente in un intervallo di osservazione fissato dal sensore. I valori sono inventati per riprodurre gli scenari della documentazione con le soglie di default; non provengono da traffico reale.",
   "samples": [
-    { "label": "Traffico ordinario", "sourceIp": "93.40.12.7", "packets": 60, "bytes": 45000, "synPacketsCount": 6 },
-    { "label": "Download voluminoso", "sourceIp": "93.40.12.8", "packets": 3000, "bytes": 4200000, "synPacketsCount": 3 },
-    { "label": "Molti SYN, quasi tutto il traffico (compatibile con SYN flood)", "sourceIp": "185.220.101.4", "packets": 5000, "bytes": 300000, "synPacketsCount": 4900 },
-    { "label": "Stesso indirizzo durante il blocco", "sourceIp": "185.220.101.4", "packets": 5200, "bytes": 312000, "synPacketsCount": 5100 },
+    { "label": "Traffico ordinario", "sourceIp": "192.0.2.10", "packets": 60, "bytes": 45000, "synPacketsCount": 6 },
+    { "label": "Download voluminoso", "sourceIp": "192.0.2.11", "packets": 3000, "bytes": 4200000, "synPacketsCount": 3 },
+    { "label": "Molti SYN, quasi tutto il traffico (compatibile con SYN flood)", "sourceIp": "198.51.100.4", "packets": 5000, "bytes": 300000, "synPacketsCount": 4900 },
+    { "label": "Stesso indirizzo durante il blocco", "sourceIp": "198.51.100.4", "packets": 5200, "bytes": 312000, "synPacketsCount": 5100 },
     { "label": "Volume oltre la soglia (DoS volumetrico)", "sourceIp": "203.0.113.50", "packets": 12000, "bytes": 15000000, "synPacketsCount": 40 },
-    { "label": "Molte nuove connessioni (episodio 1)", "sourceIp": "45.155.205.9", "packets": 400, "bytes": 48000, "synPacketsCount": 40 },
-    { "label": "Molte nuove connessioni (episodio 2)", "sourceIp": "45.155.205.9", "packets": 420, "bytes": 50000, "synPacketsCount": 42 },
-    { "label": "Molte nuove connessioni (episodio 3)", "sourceIp": "45.155.205.9", "packets": 380, "bytes": 46000, "synPacketsCount": 38 },
-    { "label": "Molte nuove connessioni (episodio 4)", "sourceIp": "45.155.205.9", "packets": 410, "bytes": 49000, "synPacketsCount": 41 },
-    { "label": "Molte nuove connessioni (episodio 5)", "sourceIp": "45.155.205.9", "packets": 400, "bytes": 48000, "synPacketsCount": 40 }
+    { "label": "Molti SYN dallo stesso indirizzo (episodio 1)", "sourceIp": "198.51.100.9", "packets": 400, "bytes": 48000, "synPacketsCount": 40 },
+    { "label": "Molti SYN dallo stesso indirizzo (episodio 2)", "sourceIp": "198.51.100.9", "packets": 420, "bytes": 50000, "synPacketsCount": 42 },
+    { "label": "Molti SYN dallo stesso indirizzo (episodio 3)", "sourceIp": "198.51.100.9", "packets": 380, "bytes": 46000, "synPacketsCount": 38 },
+    { "label": "Molti SYN dallo stesso indirizzo (episodio 4)", "sourceIp": "198.51.100.9", "packets": 410, "bytes": 49000, "synPacketsCount": 41 },
+    { "label": "Molti SYN dallo stesso indirizzo (episodio 5)", "sourceIp": "198.51.100.9", "packets": 400, "bytes": 48000, "synPacketsCount": 40 }
   ]
 }

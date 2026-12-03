@@ -11,7 +11,7 @@ import { TrafficDecision, TrafficType } from "../trafficTypes";
  *   se gli episodi dello stesso indirizzo nella finestra raggiungono la soglia, blocco temporaneo.
  *
  * La decisione viene solo restituita al sensore e registrata: applicarla in rete spetta a un componente esterno.
- * - Benigno: consentito.
+ * - BENIGN (nessuna regola soddisfatta): consentito.
  */
 export class DecisionPolicy {
   constructor(private readonly bruteForceBlockAfter: number) {}

@@ -49,7 +49,7 @@ Ruoli: SENSOR, ADMIN. Analizza un campione (definizione dei campi in [detection-
 
 ```jsonc
 // richiesta
-{"sourceIp": "45.155.205.9", "packets": 400, "bytes": 48000, "synPacketsCount": 40}
+{"sourceIp": "198.51.100.9", "packets": 400, "bytes": 48000, "synPacketsCount": 40}
 // 200, indirizzo non bloccato
 {"cached": false, "classification": "BRUTE_FORCE", "decision": "ALERT"}
 // 200, indirizzo con blocco attivo (nessuna nuova analisi)
@@ -70,8 +70,8 @@ Ruolo: ADMIN. Stato in memoria di ogni indirizzo visto dall'ultimo avvio o dall'
 
 ```jsonc
 [
-  {"sourceIp": "93.40.12.7", "requestCount": 1, "recentBruteForceEpisodes": 0, "blocked": false},
-  {"sourceIp": "185.220.101.4", "requestCount": 1, "recentBruteForceEpisodes": 0, "blocked": true,
+  {"sourceIp": "192.0.2.10", "requestCount": 1, "recentBruteForceEpisodes": 0, "blocked": false},
+  {"sourceIp": "198.51.100.4", "requestCount": 1, "recentBruteForceEpisodes": 0, "blocked": true,
    "blockedUntil": "2026-11-27T09:05:00.000Z", "blockReason": "DoS"}
 ]
 ```
@@ -135,7 +135,7 @@ pm.environment.set("token", pm.response.json().token);
 |---|---|
 | Authentication | login amministratore e sensore, password errata (`401`), password mancante (`400`) |
 | Admin - Utenti | creazione (`201`), password non conforme (`400`), username duplicato (`409`), elenco |
-| Detection (token SENSOR) | traffico ordinario (`ALLOW`), SYN flood (`TEMP_BLOCK`), molte connessioni (`BRUTE_FORCE`), campo mancante e valori non validi (`400`) |
+| Detection (token SENSOR) | traffico ordinario (`ALLOW`), SYN flood (`TEMP_BLOCK`), molti SYN (`BRUTE_FORCE`), campo mancante e valori non validi (`400`) |
 | Admin - Monitoraggio | statistiche, storico analisi, storico blocchi, svuotamento |
 | Security Tests | rotte senza token (`401`), rotte admin con token SENSOR (`403`) |
 

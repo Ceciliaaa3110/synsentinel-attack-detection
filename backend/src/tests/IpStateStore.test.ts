@@ -2,7 +2,7 @@ import { IpStateStore } from "../modules/detection/store/IpStateStore";
 import { TrafficType } from "../modules/detection/trafficTypes";
 
 describe("IpStateStore", () => {
-  const ip = "45.155.205.9";
+  const ip = "198.51.100.9";
   const t0 = new Date("2026-11-27T09:00:00Z");
   const minutesLater = (m: number) => new Date(t0.getTime() + m * 60_000);
 

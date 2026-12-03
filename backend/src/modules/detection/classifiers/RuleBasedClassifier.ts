@@ -20,10 +20,10 @@ export interface RuleThresholds {
  *    del campione. Il campione non dice se le connessioni siano state completate.
  * 2. DoS volumetrico: numero di pacchetti oltre la soglia. La soglia presuppone una durata del campione
  *    fissata dal sensore, che il backend non riceve né verifica.
- * 3. Brute force (indicatore): molte nuove connessioni dallo stesso indirizzo nel campione, sotto le soglie
- *    del DoS. Il campione non indica servizio di destinazione, durata delle connessioni né esito dei login:
+ * 3. Brute force (indicatore): molti pacchetti SYN dallo stesso indirizzo nel campione, sotto le soglie
+ *    del DoS. I SYN approssimano i tentativi di connessione ma includono anche le ritrasmissioni. Il campione non indica servizio di destinazione, durata delle connessioni né esito dei login:
  *    lo stesso comportamento può derivare da scansioni o da più client dietro lo stesso indirizzo.
- * 4. Altrimenti il traffico è benigno.
+ * 4. Altrimenti BENIGN: nessuna regola è soddisfatta, il che non garantisce che il traffico sia innocuo.
  *
  * Le regole sono valutate in quest'ordine: un campione con molti SYN ma un rapporto sotto la soglia del
  * SYN flood ricade nella regola 3. Il campo bytes non è usato.

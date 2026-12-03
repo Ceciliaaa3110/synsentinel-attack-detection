@@ -10,7 +10,13 @@ SynSentinel è il componente di analisi di un'architettura di rilevamento. Un se
 
 Il backend conserva lo stato recente di ogni indirizzo in memoria e lo storico delle analisi e dei blocchi in SQLite. Espone agli amministratori le rotte di consultazione e di gestione degli account dei sensori.
 
-È un prototipo nato come progetto d'esame di Programmazione Avanzata e poi riprogettato. Il valore del progetto sta nell'architettura e nella separazione delle responsabilità, non nell'accuratezza del rilevamento.
+Il progetto è costruito attorno a tre scelte progettuali:
+
+- **architettura modulare**: moduli `auth`, `detection` e `admin` con livelli separati, e tutte le dipendenze create in un'unica composition root;
+- **estendibilità**: il classificatore è un'interfaccia (Strategy) distinta dalla politica decisionale, quindi un altro algoritmo di classificazione si inserisce senza modificare servizi e rotte; tutte le soglie sono configurabili;
+- **testabilità**: repository, hasher e orologio sono iniettati, così classificazione, finestre temporali e autenticazione sono verificati da 58 unit test senza database.
+
+È nato come progetto d'esame di Programmazione Avanzata ed è stato poi riprogettato. Le regole di rilevamento sono volutamente semplici: il loro perimetro è descritto in [Scope and Limitations](#3-scope-and-limitations).
 
 ## 2. Problem Statement
 
@@ -91,8 +97,10 @@ L'elaborazione di un campione ha quattro fasi distinte:
 |---|---|---|---|
 | 1 | SYN ≥ 200 **e** SYN/pacchetti ≥ 0,8 | `DoS` (compatibile con SYN flood) | `TEMP_BLOCK` per 5 min |
 | 2 | pacchetti ≥ 10.000 | `DoS` (volumetrico) | `TEMP_BLOCK` per 5 min |
-| 3 | SYN ≥ 20 | `BRUTE_FORCE` (molte nuove connessioni) | `ALERT`; `TEMP_BLOCK` al 5° episodio dello stesso indirizzo in 10 min |
-| 4 | altrimenti | `BENIGN` | `ALLOW` |
+| 3 | SYN ≥ 20 | `BRUTE_FORCE` (molti tentativi di connessione) | `ALERT`; `TEMP_BLOCK` al 5° episodio dello stesso indirizzo in 10 min |
+| 4 | altrimenti | `BENIGN` (nessuna regola soddisfatta) | `ALLOW` |
+
+`BENIGN` indica solo che il campione non corrisponde a nessuna delle regole implementate: non garantisce che il traffico sia innocuo. I pacchetti SYN approssimano i tentativi di connessione ma non li contano esattamente, perché includono anche le ritrasmissioni.
 
 Tutte le soglie si configurano con variabili d'ambiente. Regole, casi limite ed esempio completo: [docs/detection-rules.md](docs/detection-rules.md).
 
@@ -134,7 +142,7 @@ Il simulatore usa campioni sintetici inclusi nel repository e mostra, in ordine:
 ```bash
 curl -X POST http://localhost:3000/api/detection \
   -H "Content-Type: application/json" -H "Authorization: Bearer <token>" \
-  -d '{"sourceIp":"185.220.101.4","packets":5000,"bytes":300000,"synPacketsCount":4900}'
+  -d '{"sourceIp":"198.51.100.4","packets":5000,"bytes":300000,"synPacketsCount":4900}'
 # {"cached":false,"classification":"DoS","decision":"TEMP_BLOCK","blockedUntil":"..."}
 ```
 

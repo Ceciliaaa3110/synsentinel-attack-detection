@@ -25,7 +25,7 @@ export interface TrafficSample {
   sourceIp: string;         // indirizzo IP sorgente osservato (non identifica necessariamente un dispositivo)
   packets: number;          // pacchetti totali nell'intervallo
   bytes: number;            // byte totali nell'intervallo (salvati nello storico, non usati dalle regole)
-  synPacketsCount: number;  // pacchetti TCP con flag SYN, cioè richieste di apertura di connessione
+  synPacketsCount: number;  // pacchetti TCP con flag SYN (approssimano i tentativi di connessione, ritrasmissioni comprese)
 }
 
 // risposta restituita al client

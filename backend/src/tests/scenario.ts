@@ -16,13 +16,13 @@ export const DEFAULT_THRESHOLDS: RuleThresholds = {
 };
 
 // un cliente che sfoglia il catalogo: poche connessioni, molti dati scaricati
-export const NORMAL_CUSTOMER: TrafficSample = { sourceIp: "93.40.12.7", packets: 60, bytes: 45000, synPacketsCount: 6 };
+export const NORMAL_CUSTOMER: TrafficSample = { sourceIp: "192.0.2.10", packets: 60, bytes: 45000, synPacketsCount: 6 };
 
 // un cliente che scarica il catalogo in PDF: tanti pacchetti, ma connessioni normali
-export const LARGE_DOWNLOAD: TrafficSample = { sourceIp: "93.40.12.8", packets: 3000, bytes: 4200000, synPacketsCount: 3 };
+export const LARGE_DOWNLOAD: TrafficSample = { sourceIp: "192.0.2.11", packets: 3000, bytes: 4200000, synPacketsCount: 3 };
 
 // compatibile con un SYN flood: quasi tutti i pacchetti del campione sono SYN
-export const SYN_FLOOD: TrafficSample = { sourceIp: "185.220.101.4", packets: 5000, bytes: 300000, synPacketsCount: 4900 };
+export const SYN_FLOOD: TrafficSample = { sourceIp: "198.51.100.4", packets: 5000, bytes: 300000, synPacketsCount: 4900 };
 
-// molte nuove connessioni dallo stesso indirizzo (indicatore di brute force)
-export const LOGIN_ATTEMPTS: TrafficSample = { sourceIp: "45.155.205.9", packets: 400, bytes: 48000, synPacketsCount: 40 };
+// molti pacchetti SYN dallo stesso indirizzo (indicatore di brute force)
+export const LOGIN_ATTEMPTS: TrafficSample = { sourceIp: "198.51.100.9", packets: 400, bytes: 48000, synPacketsCount: 40 };
